@@ -26,3 +26,7 @@
 .neon-border {
   box-shadow: 0 0 0 1px rgba(168, 85, 247, 0.35), 0 0 18px -6px rgba(192, 38, 211, 0.25);
 }
+
+.neon-edit-glow {
+  box-shadow: 0 0 24px -6px rgba(56, 189, 248, 0.4);
+}

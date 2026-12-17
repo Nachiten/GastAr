@@ -224,11 +224,22 @@ export function QuickAddModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-lg rounded-t-3xl border border-zinc-800 bg-[#0d0d12] p-5 shadow-2xl sm:rounded-2xl">
+      <div
+        className={`w-full max-w-lg rounded-t-3xl bg-[#0d0d12] p-5 shadow-2xl sm:rounded-2xl ${
+          editingGasto ? 'neon-edit-glow border-2 border-sky-500/80' : 'border border-zinc-800'
+        }`}
+      >
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold text-zinc-100">
-            {editingGasto ? 'Editar movimiento' : 'Carga rápida'}
-          </h2>
+          <div className="flex items-center gap-2">
+            <h2 className="text-base font-semibold text-zinc-100">
+              {editingGasto ? 'Editar movimiento' : 'Carga rápida'}
+            </h2>
+            {editingGasto && (
+              <span className="rounded-full bg-sky-500/20 px-2 py-0.5 text-[11px] font-semibold text-sky-300">
+                Editando
+              </span>
+            )}
+          </div>
           <button
             type="button"
             onClick={onClose}
