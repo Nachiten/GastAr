@@ -7,6 +7,7 @@ import {
   FRECUENCIA_MAESTRO,
   FRECUENCIA_SUSCRIPCION,
   MONEDA_SUSCRIPCION,
+  TIPO_GASTO,
   TIPO_MAESTRO,
   categorias,
   gastos,
@@ -15,6 +16,7 @@ import {
   saldosReales,
   suscripciones,
   tarjetas,
+  templatesCargaRapida,
 } from '../../db/schema';
 import { MAX_MONTO_CENTAVOS } from '../../domain/presupuesto';
 import type { AppEnv } from '../types';
@@ -27,6 +29,24 @@ const montoCentavosSchema = z
 
 const categoriaSchema = z.object({
   nombre: z.string().trim().min(1).max(80),
+});
+
+const crearTemplateSchema = z.object({
+  label: z.string().trim().min(1).max(40),
+  descripcion: z.string().trim().min(1).max(200),
+  categoria: z.string().trim().max(80).optional().default(''),
+  formaPago: z.string().trim().min(1).max(40).optional().default('MP'),
+  tipo: z.enum(TIPO_GASTO).optional().default('variable'),
+  esNegativo: z.boolean().optional().default(false),
+});
+
+const actualizarTemplateSchema = z.object({
+  label: z.string().trim().min(1).max(40).optional(),
+  descripcion: z.string().trim().min(1).max(200).optional(),
+  categoria: z.string().trim().max(80).optional(),
+  formaPago: z.string().trim().min(1).max(40).optional(),
+  tipo: z.enum(TIPO_GASTO).optional(),
+  esNegativo: z.boolean().optional(),
 });
 
 const crearTarjetaSchema = z.object({
@@ -416,6 +436,72 @@ export const configRoute = new Hono<AppEnv>()
     return c.json({ deletedId: id });
   })
 
+  // --- Templates de Carga Rápida ---
+  .get('/templates', async (c) => {
+    const db = c.get('db');
+    const userEmail = c.get('userEmail');
+    const list = await db
+      .select()
+      .from(templatesCargaRapida)
+      .where(eq(templatesCargaRapida.userEmail, userEmail))
+      .orderBy(asc(templatesCargaRapida.id));
+    return c.json({ templates: list });
+  })
+  .post('/templates', zValidator('json', crearTemplateSchema), async (c) => {
+    const db = c.get('db');
+    const userEmail = c.get('userEmail');
+    const body = c.req.valid('json');
+    try {
+      const [creado] = await db
+        .insert(templatesCargaRapida)
+        .values({ userEmail, ...body })
+        .returning();
+      return c.json({ template: creado }, 201);
+    } catch (err) {
+      if (isUniqueConstraintError(err)) {
+        return c.json({ error: `Ya existe un template llamado "${body.label}"` }, 409);
+      }
+      throw err;
+    }
+  })
+  .patch('/templates/:id', zValidator('json', actualizarTemplateSchema), async (c) => {
+    const db = c.get('db');
+    const userEmail = c.get('userEmail');
+    const id = Number(c.req.param('id'));
+    if (!Number.isInteger(id) || id <= 0) return c.json({ error: 'ID inválido' }, 400);
+    const body = c.req.valid('json');
+    if (Object.keys(body).length === 0) {
+      return c.json({ error: 'No se enviaron campos para actualizar' }, 400);
+    }
+    try {
+      const [updated] = await db
+        .update(templatesCargaRapida)
+        .set(body)
+        .where(and(eq(templatesCargaRapida.id, id), eq(templatesCargaRapida.userEmail, userEmail)))
+        .returning();
+      if (!updated) return c.json({ error: 'Template no encontrado' }, 404);
+      return c.json({ template: updated });
+    } catch (err) {
+      if (isUniqueConstraintError(err)) {
+        return c.json({ error: 'Ya existe otro template con ese nombre' }, 409);
+      }
+      throw err;
+    }
+  })
+  .delete('/templates/:id', async (c) => {
+    const db = c.get('db');
+    const userEmail = c.get('userEmail');
+    const id = Number(c.req.param('id'));
+    if (!Number.isInteger(id) || id <= 0) return c.json({ error: 'ID inválido' }, 400);
+
+    const [deleted] = await db
+      .delete(templatesCargaRapida)
+      .where(and(eq(templatesCargaRapida.id, id), eq(templatesCargaRapida.userEmail, userEmail)))
+      .returning();
+    if (!deleted) return c.json({ error: 'Template no encontrado' }, 404);
+    return c.json({ deletedId: id });
+  })
+
   // --- Exportación manual (.json / .csv) ---
   .get('/export', async (c) => {
     const db = c.get('db');
@@ -495,6 +581,7 @@ export const configRoute = new Hono<AppEnv>()
       maestroList,
       suscripcionesList,
       categoriasList,
+      templatesList,
     ] = await Promise.all([
       db
         .select()
@@ -518,6 +605,11 @@ export const configRoute = new Hono<AppEnv>()
         .from(categorias)
         .where(eq(categorias.userEmail, userEmail))
         .orderBy(asc(categorias.nombre)),
+      db
+        .select()
+        .from(templatesCargaRapida)
+        .where(eq(templatesCargaRapida.userEmail, userEmail))
+        .orderBy(asc(templatesCargaRapida.id)),
     ]);
 
     const payload = {
@@ -526,6 +618,7 @@ export const configRoute = new Hono<AppEnv>()
       periodos: periodosList,
       tarjetas: tarjetasList,
       categorias: categoriasList,
+      templates: templatesList,
       gastos: gastosList,
       saldosReales: saldosList,
       maestro: maestroList,

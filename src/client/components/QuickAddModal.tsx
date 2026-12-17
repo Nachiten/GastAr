@@ -10,12 +10,15 @@ import {
   parseMontoACentavos,
 } from '../format';
 
+import type { TemplateRow } from '../pages/config/TemplatesTab';
+
 interface QuickAddModalProps {
   open: boolean;
   periodo: string;
   hoy: string;
   tarjetas: TarjetaInput[];
   categorias: Array<{ id: number; nombre: string }>;
+  templates: TemplateRow[];
   categoriasSugeridas: Record<string, string>;
   editingGasto?: GastoInput | null;
   onClose: () => void;
@@ -31,23 +34,13 @@ const TIPOS_OPCIONES: Array<{ value: TipoGasto; label: string }> = [
   { value: 'tarjeta_usd', label: 'Tarjeta USD' },
 ];
 
-const PRESETS = [
-  { label: 'Café', descripcion: 'Café', categoria: 'Salidas', negativo: false },
-  { label: 'SUBE', descripcion: 'SUBE', categoria: 'Transporte', negativo: false },
-  {
-    label: 'Rendimiento MP/PP',
-    descripcion: 'Rendimientos MP',
-    categoria: 'Rendimientos',
-    negativo: true,
-  },
-] as const;
-
 export function QuickAddModal({
   open,
   periodo,
   hoy,
   tarjetas,
   categorias,
+  templates,
   categoriasSugeridas,
   editingGasto,
   onClose,
@@ -77,12 +70,16 @@ export function QuickAddModal({
   const [cuotaTotal, setCuotaTotal] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [cargarOtro, setCargarOtro] = useState(true);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
   const esTarjeta = tipo === 'tarjeta' || tipo === 'tarjeta_usd';
 
   useEffect(() => {
     if (!open) return;
     setError(null);
+    setSavedNotice(null);
+    setCargarOtro(true);
     if (editingGasto) {
       setMonto(centavosAInput(editingGasto.precioCentavos));
       setDescripcion(editingGasto.descripcion);
@@ -130,15 +127,17 @@ export function QuickAddModal({
     }
   }
 
-  function applyPreset(preset: (typeof PRESETS)[number]) {
-    setDescripcion(preset.descripcion);
-    setCategoria(preset.categoria);
+  function applyTemplate(tpl: TemplateRow) {
+    setDescripcion(tpl.descripcion);
+    setCategoria(tpl.categoria);
     setCategoriaEditadaManual(true);
-    setTipo('variable');
-    setFormaPago('MP');
+    setTipo(tpl.tipo);
+    setFormaPago(tpl.formaPago);
     setEstado('ejecutado');
-    if (preset.negativo && !monto.trim().startsWith('-')) {
+    if (tpl.esNegativo && !monto.trim().startsWith('-')) {
       setMonto((prev) => (prev.trim() ? `-${prev.trim()}` : '-'));
+    } else if (!tpl.esNegativo && monto.trim() === '-') {
+      setMonto('');
     }
     montoRef.current?.focus();
   }
@@ -187,12 +186,25 @@ export function QuickAddModal({
           json: payload,
         });
         await readJsonOrThrow(res);
+        onSaved();
+        onClose();
       } else {
         const res = await client.api.gastos.$post({ json: payload });
         await readJsonOrThrow(res);
+        onSaved();
+        if (cargarOtro) {
+          setMonto('');
+          setDescripcion('');
+          setCategoria('');
+          setCategoriaEditadaManual(false);
+          setCuotaActual('');
+          setCuotaTotal('');
+          setSavedNotice(`Guardado: ${payload.descripcion}`);
+          requestAnimationFrame(() => montoRef.current?.focus());
+        } else {
+          onClose();
+        }
       }
-      onSaved();
-      onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo guardar');
     } finally {
@@ -224,17 +236,17 @@ export function QuickAddModal({
           </button>
         </div>
 
-        {!editingGasto && (
+        {!editingGasto && templates.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-2">
-            {PRESETS.map((p) => (
+            {templates.map((t) => (
               <button
-                key={p.label}
+                key={t.id}
                 type="button"
-                onClick={() => applyPreset(p)}
+                onClick={() => applyTemplate(t)}
                 className="inline-flex items-center gap-1.5 rounded-full border border-purple-500/30 bg-purple-500/10 px-3 py-1 text-xs font-medium text-purple-300 transition hover:border-purple-400 hover:bg-purple-500/20"
               >
                 <Sparkles className="h-3 w-3" />
-                {p.label}
+                {t.label}
               </button>
             ))}
           </div>
@@ -411,27 +423,48 @@ export function QuickAddModal({
             </div>
           )}
 
+          {savedNotice && !error && (
+            <p className="rounded-xl border border-purple-500/30 bg-purple-500/10 px-3 py-2 text-xs text-purple-300">
+              {savedNotice}
+            </p>
+          )}
+
           {error && (
             <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-400">
               {error}
             </p>
           )}
 
-          <div className="flex justify-end gap-2 pt-1">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-xl border border-zinc-800 px-4 py-2.5 text-sm font-medium text-zinc-300 hover:bg-zinc-900"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="neon-glow rounded-xl bg-purple-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-purple-500 disabled:opacity-50"
-            >
-              {saving ? 'Guardando...' : editingGasto ? 'Guardar cambios' : 'Guardar (Enter)'}
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            {!editingGasto ? (
+              <label className="flex items-center gap-2 text-xs font-medium text-zinc-300">
+                <input
+                  type="checkbox"
+                  checked={cargarOtro}
+                  onChange={(e) => setCargarOtro(e.target.checked)}
+                  className="h-4 w-4 accent-purple-500"
+                />
+                Cargar otro
+              </label>
+            ) : (
+              <span />
+            )}
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-xl border border-zinc-800 px-4 py-2.5 text-sm font-medium text-zinc-300 hover:bg-zinc-900"
+              >
+                {editingGasto ? 'Cancelar' : 'Cerrar'}
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="neon-glow rounded-xl bg-purple-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-purple-500 disabled:opacity-50"
+              >
+                {saving ? 'Guardando...' : editingGasto ? 'Guardar cambios' : 'Guardar (Enter)'}
+              </button>
+            </div>
           </div>
         </form>
       </div>

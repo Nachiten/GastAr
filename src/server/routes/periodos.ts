@@ -12,6 +12,7 @@ import {
   saldosReales,
   suscripciones,
   tarjetas,
+  templatesCargaRapida,
 } from '../../db/schema';
 import {
   calcularDashboard,
@@ -127,42 +128,54 @@ export const periodosRoute = new Hono<AppEnv>()
       return c.json({ error: 'Período no encontrado' }, 404);
     }
 
-    const [gastosList, tarjetasList, saldosList, suscripcionesList, categoriasList, historialCats] =
-      await Promise.all([
-        db
-          .select()
-          .from(gastos)
-          .where(and(eq(gastos.userEmail, userEmail), eq(gastos.periodo, periodoParam)))
-          .orderBy(sql`${gastos.dia} IS NULL`, asc(gastos.dia), desc(gastos.id)),
-        db
-          .select()
-          .from(tarjetas)
-          .where(eq(tarjetas.userEmail, userEmail))
-          .orderBy(desc(tarjetas.activa), asc(tarjetas.esTercero), asc(tarjetas.nombre)),
-        db
-          .select()
-          .from(saldosReales)
-          .where(and(eq(saldosReales.userEmail, userEmail), eq(saldosReales.periodo, periodoParam)))
-          .orderBy(asc(saldosReales.cuenta)),
-        db
-          .select()
-          .from(suscripciones)
-          .where(eq(suscripciones.userEmail, userEmail)),
-        db
-          .select()
-          .from(categorias)
-          .where(eq(categorias.userEmail, userEmail))
-          .orderBy(asc(categorias.nombre)),
-        db
-          .select({
-            descripcion: gastos.descripcion,
-            categoria: gastos.categoria,
-          })
-          .from(gastos)
-          .where(eq(gastos.userEmail, userEmail))
-          .orderBy(desc(gastos.id))
-          .limit(300),
-      ]);
+    const [
+      gastosList,
+      tarjetasList,
+      saldosList,
+      suscripcionesList,
+      categoriasList,
+      templatesList,
+      historialCats,
+    ] = await Promise.all([
+      db
+        .select()
+        .from(gastos)
+        .where(and(eq(gastos.userEmail, userEmail), eq(gastos.periodo, periodoParam)))
+        .orderBy(sql`${gastos.dia} IS NULL`, asc(gastos.dia), desc(gastos.id)),
+      db
+        .select()
+        .from(tarjetas)
+        .where(eq(tarjetas.userEmail, userEmail))
+        .orderBy(desc(tarjetas.activa), asc(tarjetas.esTercero), asc(tarjetas.nombre)),
+      db
+        .select()
+        .from(saldosReales)
+        .where(and(eq(saldosReales.userEmail, userEmail), eq(saldosReales.periodo, periodoParam)))
+        .orderBy(asc(saldosReales.cuenta)),
+      db
+        .select()
+        .from(suscripciones)
+        .where(eq(suscripciones.userEmail, userEmail)),
+      db
+        .select()
+        .from(categorias)
+        .where(eq(categorias.userEmail, userEmail))
+        .orderBy(asc(categorias.nombre)),
+      db
+        .select()
+        .from(templatesCargaRapida)
+        .where(eq(templatesCargaRapida.userEmail, userEmail))
+        .orderBy(asc(templatesCargaRapida.id)),
+      db
+        .select({
+          descripcion: gastos.descripcion,
+          categoria: gastos.categoria,
+        })
+        .from(gastos)
+        .where(eq(gastos.userEmail, userEmail))
+        .orderBy(desc(gastos.id))
+        .limit(300),
+    ]);
 
     // Mapa descripcion (normalizada) -> última categoría usada para autocompletado
     const categoriasSugeridas: Record<string, string> = {};
@@ -187,6 +200,7 @@ export const periodosRoute = new Hono<AppEnv>()
       saldosReales: saldosList,
       tarjetas: tarjetasList,
       categorias: categoriasList,
+      templates: templatesList,
       categoriasSugeridas,
       hoy: hoyArgentina(),
     });

@@ -166,3 +166,18 @@ export const categorias = sqliteTable(
   },
   (t) => [uniqueIndex('categorias_user_nombre_uidx').on(t.userEmail, t.nombre)],
 );
+
+export const templatesCargaRapida = sqliteTable(
+  'templates_carga_rapida',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userEmail: text('user_email').notNull(),
+    label: text('label').notNull(),
+    descripcion: text('descripcion').notNull(),
+    categoria: text('categoria').notNull().default(''),
+    formaPago: text('forma_pago').notNull().default('MP'),
+    tipo: text('tipo').$type<TipoGasto>().notNull().default('variable'),
+    esNegativo: integer('es_negativo', { mode: 'boolean' }).notNull().default(false),
+  },
+  (t) => [uniqueIndex('templates_carga_rapida_user_label_uidx').on(t.userEmail, t.label)],
+);

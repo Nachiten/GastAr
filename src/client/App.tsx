@@ -6,6 +6,7 @@ import { formatMontoInput, parseMontoACentavos } from './format';
 import { Dashboard, type PeriodoRow, type SaldoRealRow } from './pages/Dashboard';
 import { Pendientes } from './pages/Pendientes';
 import { Config } from './pages/Config';
+import type { TemplateRow } from './pages/config/TemplatesTab';
 import { QuickAddModal } from './components/QuickAddModal';
 import { NewMonthModal } from './components/NewMonthModal';
 
@@ -17,6 +18,7 @@ interface DashboardPayload {
   saldosReales: SaldoRealRow[];
   tarjetas: TarjetaInput[];
   categorias: Array<{ id: number; nombre: string }>;
+  templates: TemplateRow[];
   categoriasSugeridas: Record<string, string>;
   hoy: string;
 }
@@ -446,6 +448,7 @@ export function App() {
         hoy={dashData?.hoy ?? hoy}
         tarjetas={dashData?.tarjetas ?? []}
         categorias={dashData?.categorias ?? []}
+        templates={dashData?.templates ?? []}
         categoriasSugeridas={dashData?.categoriasSugeridas ?? {}}
         editingGasto={editingGasto}
         onClose={() => {

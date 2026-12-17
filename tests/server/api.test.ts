@@ -818,5 +818,51 @@ describe('API Hono + D1 (integración)', () => {
       });
       expect(elon.status).toBe(400);
     });
+
+    it('ABM de templates de carga rápida con unicidad y aislamiento', async () => {
+      const envA = envFor('nacho@test.com');
+      const envB = envFor('ary@test.com');
+
+      const created = await req('/api/config/templates', {
+        method: 'POST',
+        env: envA,
+        body: {
+          label: 'Rend MP',
+          descripcion: 'Rendimientos MP',
+          categoria: 'Rendimientos',
+          formaPago: 'MP',
+          tipo: 'variable',
+          esNegativo: true,
+        },
+      });
+      expect(created.status).toBe(201);
+      const { template } = (await created.json()) as { template: { id: number } };
+
+      const dup = await req('/api/config/templates', {
+        method: 'POST',
+        env: envA,
+        body: { label: 'Rend MP', descripcion: 'Otro' },
+      });
+      expect(dup.status).toBe(409);
+
+      const crossDel = await req(`/api/config/templates/${template.id}`, {
+        method: 'DELETE',
+        env: envB,
+      });
+      expect(crossDel.status).toBe(404);
+
+      const patch = await req(`/api/config/templates/${template.id}`, {
+        method: 'PATCH',
+        env: envA,
+        body: { formaPago: 'PP', label: 'Rend PP' },
+      });
+      expect(patch.status).toBe(200);
+
+      const del = await req(`/api/config/templates/${template.id}`, {
+        method: 'DELETE',
+        env: envA,
+      });
+      expect(del.status).toBe(200);
+    });
   });
 });
