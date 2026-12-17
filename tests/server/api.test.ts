@@ -864,5 +864,77 @@ describe('API Hono + D1 (integración)', () => {
       });
       expect(del.status).toBe(200);
     });
+
+    it('iniciar-siguiente aplica ajustesMaestro al maestro y a los pendientes generados, y rechaza reglas ajenas', async () => {
+      const envA = envFor('nacho@test.com');
+      const envB = envFor('ary@test.com');
+
+      await req('/api/periodos', {
+        method: 'POST',
+        env: envA,
+        body: { periodo: '2026-12', saldoInicialCentavos: 0, sueldoCentavos: 500_000_00 },
+      });
+
+      const rA = ((await (await req('/api/config/maestro', {
+        method: 'POST',
+        env: envA,
+        body: {
+          nombre: 'Psicologo',
+          montoCentavos: 45_000_00,
+          tipo: 'fijo',
+          frecuencia: 'mensual',
+          diaMes: 10,
+        },
+      })).json()) as { item: { id: number } }).item;
+
+      const rB = ((await (await req('/api/config/maestro', {
+        method: 'POST',
+        env: envB,
+        body: {
+          nombre: 'Regla Ajena',
+          montoCentavos: 10_000_00,
+          tipo: 'fijo',
+          frecuencia: 'mensual',
+          diaMes: 10,
+        },
+      })).json()) as { item: { id: number } }).item;
+
+      // Rechaza regla de otro usuario
+      const bad = await req('/api/periodos/2026-12/iniciar-siguiente', {
+        method: 'POST',
+        env: envA,
+        body: {
+          saldoInicialCentavos: 0,
+          sueldoCentavos: 500_000_00,
+          ajustesMaestro: [{ reglaId: rB.id, montoCentavos: 50_000_00 }],
+        },
+      });
+      expect(bad.status).toBe(400);
+
+      // Ajusta Psicologo de 45.000 a 52.000
+      const ok = await req('/api/periodos/2026-12/iniciar-siguiente', {
+        method: 'POST',
+        env: envA,
+        body: {
+          saldoInicialCentavos: 100_000_00,
+          sueldoCentavos: 600_000_00,
+          ajustesMaestro: [{ reglaId: rA.id, montoCentavos: 52_000_00 }],
+        },
+      });
+      expect(ok.status).toBe(201);
+
+      // El maestro quedó actualizado a 52.000
+      const maestroA = (await (await req('/api/config/maestro', { env: envA })).json()) as {
+        maestro: Array<{ id: number; montoCentavos: number }>;
+      };
+      expect(maestroA.maestro.find((m) => m.id === rA.id)?.montoCentavos).toBe(52_000_00);
+
+      // El pendiente generado en 2027-01 nació con 52.000
+      const gastosEne = (await (await req('/api/gastos?periodo=2027-01', { env: envA })).json()) as {
+        gastos: Array<{ descripcion: string; precioCentavos: number }>;
+      };
+      expect(gastosEne.gastos).toHaveLength(1);
+      expect(gastosEne.gastos[0]?.precioCentavos).toBe(52_000_00);
+    });
   });
 });

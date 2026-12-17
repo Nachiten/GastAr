@@ -63,6 +63,14 @@ const iniciarSiguienteSchema = z.object({
       }),
     )
     .default([]),
+  ajustesMaestro: z
+    .array(
+      z.object({
+        reglaId: z.number().int().positive(),
+        montoCentavos: montoCentavosSchema,
+      }),
+    )
+    .default([]),
 });
 
 export const periodosRoute = new Hono<AppEnv>()
@@ -317,35 +325,65 @@ export const periodosRoute = new Hono<AppEnv>()
     }
 
     const periodoSig = siguientePeriodo(periodoParam);
-    const [existeSig, pendientesAnt, saldosAnt, reglasActivas] = await Promise.all([
-      db
-        .select({ periodo: periodos.periodo })
-        .from(periodos)
-        .where(and(eq(periodos.userEmail, userEmail), eq(periodos.periodo, periodoSig)))
-        .get(),
-      db
-        .select()
-        .from(gastos)
-        .where(
-          and(
-            eq(gastos.userEmail, userEmail),
-            eq(gastos.periodo, periodoParam),
-            eq(gastos.estado, 'pendiente'),
-          ),
-        )
-        .orderBy(sql`${gastos.dia} IS NULL`, asc(gastos.dia), asc(gastos.id)),
-      db
-        .select()
-        .from(saldosReales)
-        .where(and(eq(saldosReales.userEmail, userEmail), eq(saldosReales.periodo, periodoParam))),
-      db
-        .select()
-        .from(gastosFijosMaestro)
-        .where(and(eq(gastosFijosMaestro.userEmail, userEmail), eq(gastosFijosMaestro.activo, true))),
-    ]);
+    const [existeSig, pendientesAnt, saldosAnt, reglasActivas, serviciosEjecutados] =
+      await Promise.all([
+        db
+          .select({ periodo: periodos.periodo })
+          .from(periodos)
+          .where(and(eq(periodos.userEmail, userEmail), eq(periodos.periodo, periodoSig)))
+          .get(),
+        db
+          .select()
+          .from(gastos)
+          .where(
+            and(
+              eq(gastos.userEmail, userEmail),
+              eq(gastos.periodo, periodoParam),
+              eq(gastos.estado, 'pendiente'),
+            ),
+          )
+          .orderBy(sql`${gastos.dia} IS NULL`, asc(gastos.dia), asc(gastos.id)),
+        db
+          .select()
+          .from(saldosReales)
+          .where(and(eq(saldosReales.userEmail, userEmail), eq(saldosReales.periodo, periodoParam))),
+        db
+          .select()
+          .from(gastosFijosMaestro)
+          .where(
+            and(eq(gastosFijosMaestro.userEmail, userEmail), eq(gastosFijosMaestro.activo, true)),
+          )
+          .orderBy(asc(gastosFijosMaestro.tipo), asc(gastosFijosMaestro.nombre)),
+        db
+          .select({
+            reglaOrigenId: gastos.reglaOrigenId,
+            precioCentavos: gastos.precioCentavos,
+          })
+          .from(gastos)
+          .where(
+            and(
+              eq(gastos.userEmail, userEmail),
+              eq(gastos.periodo, periodoParam),
+              eq(gastos.tipo, 'servicio'),
+              eq(gastos.estado, 'ejecutado'),
+            ),
+          )
+          .orderBy(desc(gastos.id)),
+      ]);
+
+    const ultimosMontosServicios = new Map<number, number>();
+    for (const s of serviciosEjecutados) {
+      if (s.reglaOrigenId !== null && !ultimosMontosServicios.has(s.reglaOrigenId)) {
+        ultimosMontosServicios.set(s.reglaOrigenId, s.precioCentavos);
+      }
+    }
 
     const saldosRealesTotalCentavos = saldosAnt.reduce((acc, s) => acc + s.montoCentavos, 0);
-    const generadosPreview = generarPendientesDelMes(periodoSig, reglasActivas);
+    const generadosPreview = generarPendientesDelMes(
+      periodoSig,
+      reglasActivas,
+      ultimosMontosServicios,
+    );
 
     return c.json({
       periodoAnterior: periodoParam,
@@ -357,6 +395,13 @@ export const periodosRoute = new Hono<AppEnv>()
       sueldoSugeridoCentavos: periodoActual.sueldoCentavos,
       presupuestoSemanalSugeridoCentavos: periodoActual.presupuestoSemanalCentavos,
       cantidadGenerados: generadosPreview.length,
+      reglasActivas: reglasActivas.map((r) => ({
+        ...r,
+        montoSugeridoCentavos:
+          r.tipo === 'servicio'
+            ? (ultimosMontosServicios.get(r.id) ?? r.montoCentavos)
+            : r.montoCentavos,
+      })),
     });
   })
   .post('/:periodo/iniciar-siguiente', zValidator('json', iniciarSiguienteSchema), async (c) => {
@@ -440,7 +485,24 @@ export const periodosRoute = new Hono<AppEnv>()
       }
     }
 
-    const generados = generarPendientesDelMes(periodoSig, reglasActivas, ultimosMontosServicios);
+    // Validar y aplicar ajustes de montos sobre el maestro (se impactan atómicamente en el batch)
+    const reglasActivasMap = new Map(reglasActivas.map((r) => [r.id, r]));
+    const ajustesMap = new Map<number, number>();
+    for (const aj of body.ajustesMaestro) {
+      if (!reglasActivasMap.has(aj.reglaId)) {
+        return c.json({ error: `La regla #${aj.reglaId} no pertenece al maestro activo` }, 400);
+      }
+      ajustesMap.set(aj.reglaId, aj.montoCentavos);
+    }
+
+    const reglasConAjustes = reglasActivas.map((r) => {
+      const ajustado = ajustesMap.get(r.id);
+      if (ajustado === undefined) return r;
+      if (r.tipo === 'servicio') ultimosMontosServicios.set(r.id, ajustado);
+      return { ...r, montoCentavos: ajustado };
+    });
+
+    const generados = generarPendientesDelMes(periodoSig, reglasConAjustes, ultimosMontosServicios);
 
     const statements: BatchItem<'sqlite'>[] = [
       db.insert(periodos).values({
@@ -453,6 +515,15 @@ export const periodosRoute = new Hono<AppEnv>()
         cerrado: false,
       }),
     ];
+
+    for (const [reglaId, montoCentavos] of ajustesMap.entries()) {
+      statements.push(
+        db
+          .update(gastosFijosMaestro)
+          .set({ montoCentavos })
+          .where(and(eq(gastosFijosMaestro.id, reglaId), eq(gastosFijosMaestro.userEmail, userEmail))),
+      );
+    }
 
     if (body.cerrarAnterior) {
       statements.push(
