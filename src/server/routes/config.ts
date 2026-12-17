@@ -8,6 +8,7 @@ import {
   FRECUENCIA_SUSCRIPCION,
   MONEDA_SUSCRIPCION,
   TIPO_MAESTRO,
+  categorias,
   gastos,
   gastosFijosMaestro,
   periodos,
@@ -16,6 +17,10 @@ import {
   tarjetas,
 } from '../../db/schema';
 import type { AppEnv } from '../types';
+
+const categoriaSchema = z.object({
+  nombre: z.string().trim().min(1).max(80),
+});
 
 const crearTarjetaSchema = z.object({
   nombre: z.string().trim().min(1).max(80),
@@ -341,6 +346,69 @@ export const configRoute = new Hono<AppEnv>()
     return c.json({ deletedId: id });
   })
 
+  // --- Categorías ---
+  .get('/categorias', async (c) => {
+    const db = c.get('db');
+    const userEmail = c.get('userEmail');
+    const list = await db
+      .select()
+      .from(categorias)
+      .where(eq(categorias.userEmail, userEmail))
+      .orderBy(asc(categorias.nombre));
+    return c.json({ categorias: list });
+  })
+  .post('/categorias', zValidator('json', categoriaSchema), async (c) => {
+    const db = c.get('db');
+    const userEmail = c.get('userEmail');
+    const body = c.req.valid('json');
+    try {
+      const [creada] = await db
+        .insert(categorias)
+        .values({ userEmail, nombre: body.nombre })
+        .returning();
+      return c.json({ categoria: creada }, 201);
+    } catch (err) {
+      if (isUniqueConstraintError(err)) {
+        return c.json({ error: `Ya existe la categoría "${body.nombre}"` }, 409);
+      }
+      throw err;
+    }
+  })
+  .patch('/categorias/:id', zValidator('json', categoriaSchema), async (c) => {
+    const db = c.get('db');
+    const userEmail = c.get('userEmail');
+    const id = Number(c.req.param('id'));
+    if (!Number.isInteger(id) || id <= 0) return c.json({ error: 'ID inválido' }, 400);
+    const body = c.req.valid('json');
+    try {
+      const [updated] = await db
+        .update(categorias)
+        .set({ nombre: body.nombre })
+        .where(and(eq(categorias.id, id), eq(categorias.userEmail, userEmail)))
+        .returning();
+      if (!updated) return c.json({ error: 'Categoría no encontrada' }, 404);
+      return c.json({ categoria: updated });
+    } catch (err) {
+      if (isUniqueConstraintError(err)) {
+        return c.json({ error: `Ya existe la categoría "${body.nombre}"` }, 409);
+      }
+      throw err;
+    }
+  })
+  .delete('/categorias/:id', async (c) => {
+    const db = c.get('db');
+    const userEmail = c.get('userEmail');
+    const id = Number(c.req.param('id'));
+    if (!Number.isInteger(id) || id <= 0) return c.json({ error: 'ID inválido' }, 400);
+
+    const [deleted] = await db
+      .delete(categorias)
+      .where(and(eq(categorias.id, id), eq(categorias.userEmail, userEmail)))
+      .returning();
+    if (!deleted) return c.json({ error: 'Categoría no encontrada' }, 404);
+    return c.json({ deletedId: id });
+  })
+
   // --- Exportación manual (.json / .csv) ---
   .get('/export', async (c) => {
     const db = c.get('db');
@@ -412,32 +480,45 @@ export const configRoute = new Hono<AppEnv>()
       });
     }
 
-    const [periodosList, tarjetasList, gastosList, saldosList, maestroList, suscripcionesList] =
-      await Promise.all([
-        db
-          .select()
-          .from(periodos)
-          .where(eq(periodos.userEmail, userEmail))
-          .orderBy(desc(periodos.periodo)),
-        tarjetasQuery,
-        gastosQuery,
-        db
-          .select()
-          .from(saldosReales)
-          .where(
-            periodoParam
-              ? and(eq(saldosReales.userEmail, userEmail), eq(saldosReales.periodo, periodoParam))
-              : eq(saldosReales.userEmail, userEmail),
-          ),
-        db.select().from(gastosFijosMaestro).where(eq(gastosFijosMaestro.userEmail, userEmail)),
-        db.select().from(suscripciones).where(eq(suscripciones.userEmail, userEmail)),
-      ]);
+    const [
+      periodosList,
+      tarjetasList,
+      gastosList,
+      saldosList,
+      maestroList,
+      suscripcionesList,
+      categoriasList,
+    ] = await Promise.all([
+      db
+        .select()
+        .from(periodos)
+        .where(eq(periodos.userEmail, userEmail))
+        .orderBy(desc(periodos.periodo)),
+      tarjetasQuery,
+      gastosQuery,
+      db
+        .select()
+        .from(saldosReales)
+        .where(
+          periodoParam
+            ? and(eq(saldosReales.userEmail, userEmail), eq(saldosReales.periodo, periodoParam))
+            : eq(saldosReales.userEmail, userEmail),
+        ),
+      db.select().from(gastosFijosMaestro).where(eq(gastosFijosMaestro.userEmail, userEmail)),
+      db.select().from(suscripciones).where(eq(suscripciones.userEmail, userEmail)),
+      db
+        .select()
+        .from(categorias)
+        .where(eq(categorias.userEmail, userEmail))
+        .orderBy(asc(categorias.nombre)),
+    ]);
 
     const payload = {
       exportedAt: new Date().toISOString(),
       userEmail,
       periodos: periodosList,
       tarjetas: tarjetasList,
+      categorias: categoriasList,
       gastos: gastosList,
       saldosReales: saldosList,
       maestro: maestroList,

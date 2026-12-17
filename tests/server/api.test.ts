@@ -757,5 +757,47 @@ describe('API Hono + D1 (integración)', () => {
       expect(third.status).toBe(200);
       expect(await third.json()).toEqual({ generadosCount: 1, omitidasCount: 1 });
     });
+
+    it('ABM de categorías con unicidad y aislamiento entre usuarios', async () => {
+      const envA = envFor('nacho@test.com');
+      const envB = envFor('ary@test.com');
+
+      const c1 = await req('/api/config/categorias', {
+        method: 'POST',
+        env: envA,
+        body: { nombre: 'Super' },
+      });
+      expect(c1.status).toBe(201);
+      const { categoria } = (await c1.json()) as { categoria: { id: number; nombre: string } };
+
+      // Duplicado -> 409
+      const dup = await req('/api/config/categorias', {
+        method: 'POST',
+        env: envA,
+        body: { nombre: 'Super' },
+      });
+      expect(dup.status).toBe(409);
+
+      // Otro usuario no puede renombrar ni borrar
+      const crossPatch = await req(`/api/config/categorias/${categoria.id}`, {
+        method: 'PATCH',
+        env: envB,
+        body: { nombre: 'Hack' },
+      });
+      expect(crossPatch.status).toBe(404);
+
+      const rename = await req(`/api/config/categorias/${categoria.id}`, {
+        method: 'PATCH',
+        env: envA,
+        body: { nombre: 'Supermercado' },
+      });
+      expect(rename.status).toBe(200);
+
+      const del = await req(`/api/config/categorias/${categoria.id}`, {
+        method: 'DELETE',
+        env: envA,
+      });
+      expect(del.status).toBe(200);
+    });
   });
 });

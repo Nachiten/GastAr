@@ -12,8 +12,11 @@ import {
   parseMontoACentavos,
 } from '../../format';
 
+import type { CategoriaRow } from './CategoriasTab';
+
 interface MaestroTabProps {
   maestro: ReglaMaestroInput[];
+  categorias: CategoriaRow[];
   periodoActual: string | null;
   onReload: () => Promise<void>;
   onRefreshDashboard: () => void;
@@ -28,6 +31,7 @@ interface MaestroTabProps {
 
 export function MaestroTab({
   maestro,
+  categorias,
   periodoActual,
   onReload,
   onRefreshDashboard,
@@ -179,13 +183,21 @@ export function MaestroTab({
           </div>
           <div>
             <label className="mb-1 block text-xs text-zinc-400">Categoría (opcional)</label>
-            <input
-              type="text"
-              placeholder="Ej. Vivienda, Servicios"
+            <select
               value={categoria}
               onChange={(e) => setCategoria(e.target.value)}
               className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
-            />
+            >
+              <option value="">Sin categoría</option>
+              {categorias.map((c) => (
+                <option key={c.id} value={c.nombre}>
+                  {c.nombre}
+                </option>
+              ))}
+              {categoria && !categorias.some((c) => c.nombre === categoria) && (
+                <option value={categoria}>{categoria}</option>
+              )}
+            </select>
           </div>
         </div>
 

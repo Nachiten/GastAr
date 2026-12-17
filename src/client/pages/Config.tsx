@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CreditCard, Repeat, SlidersHorizontal, Wrench } from 'lucide-react';
+import { CreditCard, Repeat, SlidersHorizontal, Tag, Wrench } from 'lucide-react';
 import type { TarjetaInput } from '../../domain/presupuesto';
 import type { ReglaMaestroInput } from '../../domain/recurrencia';
 import { client, readJsonOrThrow } from '../api';
@@ -9,6 +9,7 @@ import { TarjetasTab } from './config/TarjetasTab';
 import { MaestroTab } from './config/MaestroTab';
 import { SuscripcionesTab, type SuscripcionRow } from './config/SuscripcionesTab';
 import { PeriodoExportTab } from './config/PeriodoExportTab';
+import { CategoriasTab, type CategoriaRow } from './config/CategoriasTab';
 
 interface ConfigProps {
   periodoActual: PeriodoRow | null;
@@ -16,7 +17,7 @@ interface ConfigProps {
   onPeriodoDeleted: () => void;
 }
 
-type ConfigTab = 'tarjetas' | 'maestro' | 'suscripciones' | 'periodo';
+type ConfigTab = 'tarjetas' | 'categorias' | 'maestro' | 'suscripciones' | 'periodo';
 
 export function Config({
   periodoActual,
@@ -25,6 +26,7 @@ export function Config({
 }: ConfigProps) {
   const [tab, setTab] = useState<ConfigTab>('tarjetas');
   const [tarjetas, setTarjetas] = useState<TarjetaInput[]>([]);
+  const [categorias, setCategorias] = useState<CategoriaRow[]>([]);
   const [maestro, setMaestro] = useState<ReglaMaestroInput[]>([]);
   const [suscripciones, setSuscripciones] = useState<SuscripcionRow[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -39,17 +41,20 @@ export function Config({
 
   const loadAll = useCallback(async () => {
     try {
-      const [tRes, mRes, sRes] = await Promise.all([
+      const [tRes, cRes, mRes, sRes] = await Promise.all([
         client.api.config.tarjetas.$get(),
+        client.api.config.categorias.$get(),
         client.api.config.maestro.$get(),
         client.api.config.suscripciones.$get(),
       ]);
-      const [tJson, mJson, sJson] = await Promise.all([
+      const [tJson, cJson, mJson, sJson] = await Promise.all([
         readJsonOrThrow<{ tarjetas: TarjetaInput[] }>(tRes),
+        readJsonOrThrow<{ categorias: CategoriaRow[] }>(cRes),
         readJsonOrThrow<{ maestro: ReglaMaestroInput[] }>(mRes),
         readJsonOrThrow<{ suscripciones: SuscripcionRow[] }>(sRes),
       ]);
       setTarjetas(tJson.tarjetas);
+      setCategorias(cJson.categorias);
       setMaestro(mJson.maestro);
       setSuscripciones(sJson.suscripciones);
     } catch (err) {
@@ -68,6 +73,7 @@ export function Config({
 
   const tabs: Array<{ id: ConfigTab; label: string; icon: typeof CreditCard }> = [
     { id: 'tarjetas', label: 'Tarjetas', icon: CreditCard },
+    { id: 'categorias', label: 'Categorías', icon: Tag },
     { id: 'maestro', label: 'Fijos y Servicios', icon: Wrench },
     { id: 'suscripciones', label: 'Suscripciones', icon: Repeat },
     { id: 'periodo', label: 'Período y Export', icon: SlidersHorizontal },
@@ -122,9 +128,21 @@ export function Config({
         />
       )}
 
+      {tab === 'categorias' && (
+        <CategoriasTab
+          categorias={categorias}
+          onReload={loadAll}
+          onRefreshDashboard={onRefreshDashboard}
+          onError={setError}
+          onNotice={flashNotice}
+          onAskDelete={setConfirmDelete}
+        />
+      )}
+
       {tab === 'maestro' && (
         <MaestroTab
           maestro={maestro}
+          categorias={categorias}
           periodoActual={periodoActual?.periodo ?? null}
           onReload={loadAll}
           onRefreshDashboard={onRefreshDashboard}

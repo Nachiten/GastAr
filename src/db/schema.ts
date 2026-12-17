@@ -156,3 +156,13 @@ export const suscripciones = sqliteTable(
   },
   (t) => [index('suscripciones_user_idx').on(t.userEmail)],
 );
+
+export const categorias = sqliteTable(
+  'categorias',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userEmail: text('user_email').notNull(),
+    nombre: text('nombre').notNull(),
+  },
+  (t) => [uniqueIndex('categorias_user_nombre_uidx').on(t.userEmail, t.nombre)],
+);

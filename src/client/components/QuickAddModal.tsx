@@ -15,6 +15,7 @@ interface QuickAddModalProps {
   periodo: string;
   hoy: string;
   tarjetas: TarjetaInput[];
+  categorias: Array<{ id: number; nombre: string }>;
   categoriasSugeridas: Record<string, string>;
   editingGasto?: GastoInput | null;
   onClose: () => void;
@@ -31,9 +32,14 @@ const TIPOS_OPCIONES: Array<{ value: TipoGasto; label: string }> = [
 ];
 
 const PRESETS = [
-  { label: 'Café', descripcion: 'Café', categoria: 'Café', negativo: false },
+  { label: 'Café', descripcion: 'Café', categoria: 'Salidas', negativo: false },
   { label: 'SUBE', descripcion: 'SUBE', categoria: 'Transporte', negativo: false },
-  { label: 'Rendimiento MP/PP', descripcion: 'Rendimiento MP', categoria: 'Rendimiento', negativo: true },
+  {
+    label: 'Rendimiento MP/PP',
+    descripcion: 'Rendimientos MP',
+    categoria: 'Rendimientos',
+    negativo: true,
+  },
 ] as const;
 
 export function QuickAddModal({
@@ -41,6 +47,7 @@ export function QuickAddModal({
   periodo,
   hoy,
   tarjetas,
+  categorias,
   categoriasSugeridas,
   editingGasto,
   onClose,
@@ -51,10 +58,11 @@ export function QuickAddModal({
     () => tarjetas.filter((t) => t.activa || t.id === editingGasto?.tarjetaId),
     [tarjetas, editingGasto],
   );
-  const categoriasUnicas = useMemo(
-    () => Array.from(new Set(Object.values(categoriasSugeridas))).sort(),
-    [categoriasSugeridas],
-  );
+  const categoriasOpciones = useMemo(() => {
+    const set = new Set(categorias.map((c) => c.nombre));
+    if (editingGasto?.categoria) set.add(editingGasto.categoria);
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [categorias, editingGasto]);
 
   const [monto, setMonto] = useState('');
   const [descripcion, setDescripcion] = useState('');
@@ -267,22 +275,24 @@ export function QuickAddModal({
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-zinc-400">Categoría</label>
-              <input
-                type="text"
-                list="gastar-categorias-list"
-                placeholder="Comida, Transporte..."
+              <select
                 value={categoria}
                 onChange={(e) => {
                   setCategoria(e.target.value);
                   setCategoriaEditadaManual(true);
                 }}
-                className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-purple-500 focus:outline-none"
-              />
-              <datalist id="gastar-categorias-list">
-                {categoriasUnicas.map((cat) => (
-                  <option key={cat} value={cat} />
+                className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+              >
+                <option value="">Sin categoría</option>
+                {categoriasOpciones.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
                 ))}
-              </datalist>
+                {categoria && !categoriasOpciones.includes(categoria) && (
+                  <option value={categoria}>{categoria}</option>
+                )}
+              </select>
             </div>
           </div>
 

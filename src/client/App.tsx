@@ -16,6 +16,7 @@ interface DashboardPayload {
   dashboard: DashboardCalculado;
   saldosReales: SaldoRealRow[];
   tarjetas: TarjetaInput[];
+  categorias: Array<{ id: number; nombre: string }>;
   categoriasSugeridas: Record<string, string>;
   hoy: string;
 }
@@ -444,6 +445,7 @@ export function App() {
         periodo={periodoSeleccionado}
         hoy={dashData?.hoy ?? hoy}
         tarjetas={dashData?.tarjetas ?? []}
+        categorias={dashData?.categorias ?? []}
         categoriasSugeridas={dashData?.categoriasSugeridas ?? {}}
         editingGasto={editingGasto}
         onClose={() => {

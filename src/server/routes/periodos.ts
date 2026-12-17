@@ -5,6 +5,7 @@ import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import {
   DEFAULT_PRESUPUESTO_SEMANAL_CENTAVOS,
+  categorias,
   gastos,
   gastosFijosMaestro,
   periodos,
@@ -120,7 +121,7 @@ export const periodosRoute = new Hono<AppEnv>()
       return c.json({ error: 'Período no encontrado' }, 404);
     }
 
-    const [gastosList, tarjetasList, saldosList, suscripcionesList, historialCats] =
+    const [gastosList, tarjetasList, saldosList, suscripcionesList, categoriasList, historialCats] =
       await Promise.all([
         db
           .select()
@@ -141,6 +142,11 @@ export const periodosRoute = new Hono<AppEnv>()
           .select()
           .from(suscripciones)
           .where(eq(suscripciones.userEmail, userEmail)),
+        db
+          .select()
+          .from(categorias)
+          .where(eq(categorias.userEmail, userEmail))
+          .orderBy(asc(categorias.nombre)),
         db
           .select({
             descripcion: gastos.descripcion,
@@ -174,6 +180,7 @@ export const periodosRoute = new Hono<AppEnv>()
       dashboard,
       saldosReales: saldosList,
       tarjetas: tarjetasList,
+      categorias: categoriasList,
       categoriasSugeridas,
       hoy: hoyArgentina(),
     });
