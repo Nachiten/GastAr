@@ -227,7 +227,7 @@ export function QuickAddModal({
       <div
         className={`w-full max-w-lg rounded-t-3xl p-5 shadow-2xl sm:rounded-2xl ${
           editingGasto
-            ? 'border-2 border-[#f59e0b]/35 bg-[#12100d]'
+            ? 'border-2 border-amber-500/35 bg-[#12100d]'
             : 'border border-zinc-800 bg-[#0d0d12]'
         }`}
       >
@@ -237,7 +237,7 @@ export function QuickAddModal({
               {editingGasto ? 'Editar movimiento' : 'Carga rápida'}
             </h2>
             {editingGasto && (
-              <span className="rounded-full bg-[#f59e0b]/15 px-2 py-0.5 text-[11px] font-semibold text-[#fcd34d]">
+              <span className="rounded-full border border-amber-500/25 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-300">
                 Editando
               </span>
             )}
