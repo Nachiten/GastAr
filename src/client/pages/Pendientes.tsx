@@ -1,0 +1,347 @@
+import { useMemo, useState } from 'react';
+import { Check, CheckCheck, CreditCard, Pencil, Trash2 } from 'lucide-react';
+import type { GastoInput, TarjetaInput } from '../../domain/presupuesto';
+import { client, readJsonOrThrow } from '../api';
+import {
+  centavosAInput,
+  formatArs,
+  formatFechaCorta,
+  FORMAS_PAGO_SUGERIDAS,
+  formatUsd,
+  parseMontoACentavos,
+} from '../format';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+
+interface PendientesProps {
+  periodo: string;
+  pendientes: GastoInput[];
+  tarjetas: TarjetaInput[];
+  onEditGasto: (gasto: GastoInput) => void;
+  onRefresh: () => void;
+}
+
+export function Pendientes({
+  periodo,
+  pendientes,
+  tarjetas,
+  onEditGasto,
+  onRefresh,
+}: PendientesProps) {
+  const [payingId, setPayingId] = useState<number | null>(null);
+  const [payMonto, setPayMonto] = useState('');
+  const [payFormaPago, setPayFormaPago] = useState('MP');
+  const [submittingId, setSubmittingId] = useState<number | null>(null);
+
+  // Pago en lote de tarjetas pendientes
+  const [batchTarjetaId, setBatchTarjetaId] = useState<string>('all');
+  const [batchFormaPago, setBatchFormaPago] = useState('Santander');
+  const [batchLoading, setBatchLoading] = useState(false);
+
+  // Borrado con confirmación explícita
+  const [toDelete, setToDelete] = useState<GastoInput | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const tarjetasMap = useMemo(() => new Map(tarjetas.map((t) => [t.id, t])), [tarjetas]);
+
+  const tarjetasPendientes = useMemo(
+    () => pendientes.filter((g) => g.tipo === 'tarjeta' || g.tipo === 'tarjeta_usd'),
+    [pendientes],
+  );
+
+  const totalPendienteArs = useMemo(
+    () =>
+      pendientes
+        .filter((g) => g.tipo !== 'tarjeta_usd')
+        .reduce((acc, g) => acc + g.precioCentavos, 0),
+    [pendientes],
+  );
+
+  async function confirmPay(gasto: GastoInput) {
+    const montoCentavos = parseMontoACentavos(payMonto);
+    if (montoCentavos === null) return;
+    setSubmittingId(gasto.id);
+    try {
+      const res = await client.api.gastos[':id'].pagar.$post({
+        param: { id: String(gasto.id) },
+        json: {
+          precioCentavos: montoCentavos,
+          formaPago: payFormaPago.trim() || gasto.formaPago,
+        },
+      });
+      await readJsonOrThrow(res);
+      setPayingId(null);
+      onRefresh();
+    } finally {
+      setSubmittingId(null);
+    }
+  }
+
+  async function quickOneTapPay(gasto: GastoInput) {
+    setSubmittingId(gasto.id);
+    try {
+      const res = await client.api.gastos[':id'].pagar.$post({
+        param: { id: String(gasto.id) },
+        json: {},
+      });
+      await readJsonOrThrow(res);
+      onRefresh();
+    } finally {
+      setSubmittingId(null);
+    }
+  }
+
+  async function handleBatchPayTarjetas() {
+    setBatchLoading(true);
+    try {
+      const res = await client.api.gastos['pagar-tarjetas-lote'].$post({
+        json: {
+          periodo,
+          tarjetaId: batchTarjetaId === 'all' ? undefined : Number(batchTarjetaId),
+          formaPago: batchFormaPago.trim() || undefined,
+        },
+      });
+      await readJsonOrThrow(res);
+      onRefresh();
+    } finally {
+      setBatchLoading(false);
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-lg font-bold text-zinc-100">Pendientes ({pendientes.length})</h1>
+          <p className="text-xs text-zinc-400">
+            Total reservado en ARS:{' '}
+            <strong className="text-purple-300">{formatArs(totalPendienteArs)}</strong>
+          </p>
+        </div>
+
+        {/* Acción de lote para tarjetas pendientes */}
+        {tarjetasPendientes.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-purple-500/30 bg-purple-500/5 p-2.5">
+            <CreditCard className="h-4 w-4 text-purple-400" />
+            <select
+              value={batchTarjetaId}
+              onChange={(e) => setBatchTarjetaId(e.target.value)}
+              className="rounded-lg border border-zinc-800 bg-[#09090b] px-2.5 py-1.5 text-xs text-zinc-100 focus:border-purple-500 focus:outline-none"
+            >
+              <option value="all">Todas las tarjetas ({tarjetasPendientes.length})</option>
+              {tarjetas
+                .filter((t) => tarjetasPendientes.some((g) => g.tarjetaId === t.id))
+                .map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.nombre}
+                  </option>
+                ))}
+            </select>
+            <input
+              type="text"
+              list="batch-formas-pago"
+              value={batchFormaPago}
+              onChange={(e) => setBatchFormaPago(e.target.value)}
+              placeholder="Forma pago"
+              className="w-28 rounded-lg border border-zinc-800 bg-[#09090b] px-2.5 py-1.5 text-xs text-zinc-100 focus:border-purple-500 focus:outline-none"
+            />
+            <datalist id="batch-formas-pago">
+              {FORMAS_PAGO_SUGERIDAS.map((fp) => (
+                <option key={fp} value={fp} />
+              ))}
+            </datalist>
+            <button
+              type="button"
+              disabled={batchLoading}
+              onClick={handleBatchPayTarjetas}
+              className="neon-glow inline-flex items-center gap-1.5 rounded-lg bg-purple-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-purple-500 disabled:opacity-50"
+            >
+              <CheckCheck className="h-3.5 w-3.5" />
+              {batchLoading ? 'Marcando...' : 'Pagar tarjetas'}
+            </button>
+          </div>
+        )}
+      </div>
+
+      {pendientes.length === 0 ? (
+        <div className="rounded-2xl border border-zinc-800/80 bg-[#0d0d12] p-10 text-center">
+          <p className="text-sm font-medium text-zinc-300">No tenés gastos pendientes este mes.</p>
+          <p className="mt-1 text-xs text-zinc-500">
+            Todo lo cargado ya está ejecutado en tu saldo teórico.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-2.5">
+          {pendientes.map((g) => {
+            const isPaying = payingId === g.id;
+            const esUsd = g.tipo === 'tarjeta_usd';
+            const tarjetaNombre = g.tarjetaId ? tarjetasMap.get(g.tarjetaId)?.nombre : null;
+
+            return (
+              <div
+                key={g.id}
+                className="rounded-2xl border border-zinc-800/80 bg-[#0d0d12] p-3.5 transition hover:border-zinc-700"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-semibold text-zinc-100">{g.descripcion}</span>
+                      <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-[11px] text-zinc-300">
+                        {g.tipo}
+                      </span>
+                      {g.esEstimado && (
+                        <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-300">
+                          estimado
+                        </span>
+                      )}
+                      {tarjetaNombre && (
+                        <span className="rounded-full bg-purple-500/15 px-2 py-0.5 text-[11px] text-purple-300">
+                          {tarjetaNombre}
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-0.5 text-xs text-zinc-500">
+                      {formatFechaCorta(g.dia)} · {g.formaPago}
+                      {g.categoria ? ` · ${g.categoria}` : ''}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <span className="text-base font-bold text-zinc-100">
+                      {esUsd ? formatUsd(g.precioCentavos) : formatArs(g.precioCentavos)}
+                    </span>
+
+                    {/* Si es estimado, abre el ajuste rápido; si no, 1 toque paga directo y botón secundario ajusta */}
+                    {g.esEstimado ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPayingId(isPaying ? null : g.id);
+                          setPayMonto(centavosAInput(g.precioCentavos));
+                          setPayFormaPago(g.formaPago);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-xl bg-purple-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-purple-500"
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        Pagar y ajustar
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          disabled={submittingId === g.id}
+                          onClick={() => quickOneTapPay(g)}
+                          className="inline-flex items-center gap-1 rounded-xl bg-purple-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-purple-500 disabled:opacity-50"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          Pagado
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPayingId(isPaying ? null : g.id);
+                            setPayMonto(centavosAInput(g.precioCentavos));
+                            setPayFormaPago(g.formaPago);
+                          }}
+                          className="rounded-xl border border-zinc-800 px-2.5 py-1.5 text-xs text-zinc-300 hover:bg-zinc-900"
+                        >
+                          Ajustar
+                        </button>
+                      </>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => onEditGasto(g)}
+                      className="rounded-xl p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                      title="Editar"
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setToDelete(g)}
+                      className="rounded-xl p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-red-400"
+                      title="Eliminar"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Panel inline de ajuste al pagar */}
+                {isPaying && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void confirmPay(g);
+                    }}
+                    className="mt-3 flex flex-wrap items-center gap-2 border-t border-zinc-800/80 pt-3"
+                  >
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      autoFocus
+                      value={payMonto}
+                      onChange={(e) => setPayMonto(e.target.value)}
+                      placeholder="Monto real"
+                      className="w-36 rounded-xl border border-purple-500/60 bg-[#09090b] px-3 py-1.5 text-sm text-zinc-100 focus:outline-none"
+                    />
+                    <input
+                      type="text"
+                      list="pay-formas-pago"
+                      value={payFormaPago}
+                      onChange={(e) => setPayFormaPago(e.target.value)}
+                      placeholder="Forma pago"
+                      className="w-32 rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-1.5 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+                    />
+                    <datalist id="pay-formas-pago">
+                      {FORMAS_PAGO_SUGERIDAS.map((fp) => (
+                        <option key={fp} value={fp} />
+                      ))}
+                    </datalist>
+                    <button
+                      type="submit"
+                      disabled={submittingId === g.id}
+                      className="rounded-xl bg-purple-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-purple-500 disabled:opacity-50"
+                    >
+                      Confirmar pago
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPayingId(null)}
+                      className="rounded-xl px-2.5 py-1.5 text-xs text-zinc-400 hover:text-zinc-200"
+                    >
+                      Cancelar
+                    </button>
+                  </form>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(toDelete)}
+        title="Eliminar pendiente"
+        description={`¿Seguro que querés eliminar "${toDelete?.descripcion ?? ''}"? No afectará la plantilla maestra.`}
+        loading={deleting}
+        onCancel={() => setToDelete(null)}
+        onConfirm={async () => {
+          if (!toDelete) return;
+          setDeleting(true);
+          try {
+            const res = await client.api.gastos[':id'].$delete({
+              param: { id: String(toDelete.id) },
+            });
+            await readJsonOrThrow(res);
+            setToDelete(null);
+            onRefresh();
+          } finally {
+            setDeleting(false);
+          }
+        }}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,300 @@
+import { useEffect, useState } from 'react';
+import { AlertTriangle, ArrowRight, CalendarPlus, X } from 'lucide-react';
+import type { GastoInput } from '../../domain/presupuesto';
+import { client, readJsonOrThrow } from '../api';
+import {
+  centavosAInput,
+  formatArs,
+  formatFechaCorta,
+  formatPeriodoLabel,
+  parseMontoACentavos,
+} from '../format';
+
+interface PreviewSiguiente {
+  periodoAnterior: string;
+  periodoSiguiente: string;
+  existeSiguiente: boolean;
+  pendientesAnteriores: GastoInput[];
+  tieneSaldosReales: boolean;
+  saldosRealesTotalCentavos: number;
+  sueldoSugeridoCentavos: number;
+  presupuestoSemanalSugeridoCentavos: number;
+  cantidadGenerados: number;
+}
+
+interface NewMonthModalProps {
+  open: boolean;
+  periodoActual: string;
+  onClose: () => void;
+  onCreated: (nuevoPeriodo: string) => void;
+}
+
+export function NewMonthModal({
+  open,
+  periodoActual,
+  onClose,
+  onCreated,
+}: NewMonthModalProps) {
+  const [preview, setPreview] = useState<PreviewSiguiente | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const [saldoInicial, setSaldoInicial] = useState('');
+  const [sueldo, setSueldo] = useState('');
+  const [presupuestoSemanal, setPresupuestoSemanal] = useState('');
+  const [cerrarAnterior, setCerrarAnterior] = useState(true);
+  const [triageMap, setTriageMap] = useState<Record<number, 'arrastrar' | 'descartar'>>({});
+
+  useEffect(() => {
+    if (!open) return;
+    setLoading(true);
+    setError(null);
+    client.api.periodos[':periodo']['preview-siguiente']
+      .$get({ param: { periodo: periodoActual } })
+      .then((res) => readJsonOrThrow<PreviewSiguiente>(res))
+      .then((data) => {
+        setPreview(data);
+        setSaldoInicial(centavosAInput(data.saldosRealesTotalCentavos));
+        setSueldo(centavosAInput(data.sueldoSugeridoCentavos));
+        setPresupuestoSemanal(centavosAInput(data.presupuestoSemanalSugeridoCentavos));
+        setCerrarAnterior(true);
+        const initialTriage: Record<number, 'arrastrar' | 'descartar'> = {};
+        for (const p of data.pendientesAnteriores) {
+          initialTriage[p.id] = 'arrastrar';
+        }
+        setTriageMap(initialTriage);
+      })
+      .catch((err) => setError(err instanceof Error ? err.message : 'Error cargando preview'))
+      .finally(() => setLoading(false));
+  }, [open, periodoActual]);
+
+  if (!open) return null;
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!preview) return;
+    setError(null);
+
+    const saldoCent = parseMontoACentavos(saldoInicial);
+    const sueldoCent = parseMontoACentavos(sueldo);
+    const presCent = parseMontoACentavos(presupuestoSemanal);
+    if (saldoCent === null || sueldoCent === null || presCent === null) {
+      setError('Revisá que saldo inicial, sueldo y presupuesto sean montos válidos');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const triage = preview.pendientesAnteriores.map((p) => ({
+        gastoId: p.id,
+        accion: triageMap[p.id] ?? 'arrastrar',
+      }));
+      const res = await client.api.periodos[':periodo']['iniciar-siguiente'].$post({
+        param: { periodo: periodoActual },
+        json: {
+          saldoInicialCentavos: saldoCent,
+          sueldoCentavos: sueldoCent,
+          presupuestoSemanalCentavos: presCent,
+          cerrarAnterior,
+          triage,
+        },
+      });
+      const created = await readJsonOrThrow<{ periodo: string }>(res);
+      onCreated(created.periodo);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error al iniciar el nuevo mes');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 backdrop-blur-xs sm:items-center sm:p-4"
+      role="dialog"
+      aria-modal="true"
+    >
+      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-t-3xl border border-zinc-800 bg-[#0d0d12] p-5 shadow-2xl sm:rounded-2xl">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <CalendarPlus className="h-5 w-5 text-purple-400" />
+            <h2 className="text-base font-semibold text-zinc-100">
+              Iniciar nuevo mes
+              {preview ? ` (${formatPeriodoLabel(preview.periodoSiguiente)})` : ''}
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+            aria-label="Cerrar"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {loading && <p className="py-8 text-center text-sm text-zinc-400">Preparando cierre...</p>}
+
+        {!loading && preview && (
+          <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+            {preview.existeSiguiente ? (
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-300">
+                El período <strong>{preview.periodoSiguiente}</strong> ya existe. Podés
+                seleccionarlo desde el selector de períodos.
+              </div>
+            ) : (
+              <>
+                {!preview.tieneSaldosReales && (
+                  <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-300">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <div>
+                      <strong>Sin saldos reales cargados en {preview.periodoAnterior}:</strong> el
+                      saldo inicial sugerido está en $ 0. Podés cargarlo manualmente acá o conciliar
+                      el mes anterior primero.
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div>
+                    <label className="mb-1 block text-xs text-zinc-400">Saldo inicial (ARS)</label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={saldoInicial}
+                      onChange={(e) => setSaldoInicial(e.target.value)}
+                      className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs text-zinc-400">Sueldo (ARS)</label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={sueldo}
+                      onChange={(e) => setSueldo(e.target.value)}
+                      className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs text-zinc-400">Presup. semanal</label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={presupuestoSemanal}
+                      onChange={(e) => setPresupuestoSemanal(e.target.value)}
+                      className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                {/* Triage de pendientes del mes anterior */}
+                {preview.pendientesAnteriores.length > 0 && (
+                  <div className="rounded-xl border border-zinc-800 bg-[#09090b] p-3">
+                    <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                      Triage de pendientes de {preview.periodoAnterior} (
+                      {preview.pendientesAnteriores.length})
+                    </p>
+                    <div className="space-y-2">
+                      {preview.pendientesAnteriores.map((p) => {
+                        const accion = triageMap[p.id] ?? 'arrastrar';
+                        return (
+                          <div
+                            key={p.id}
+                            className="flex items-center justify-between gap-2 rounded-lg border border-zinc-800/80 bg-[#0d0d12] px-3 py-2"
+                          >
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-medium text-zinc-200">
+                                {p.descripcion}
+                              </p>
+                              <p className="text-xs text-zinc-500">
+                                {formatFechaCorta(p.dia)} · {formatArs(p.precioCentavos)}
+                              </p>
+                            </div>
+                            <div className="flex shrink-0 rounded-lg border border-zinc-800 p-0.5 text-xs">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setTriageMap((prev) => ({ ...prev, [p.id]: 'arrastrar' }))
+                                }
+                                className={`rounded-md px-2.5 py-1 font-medium transition ${
+                                  accion === 'arrastrar'
+                                    ? 'bg-purple-600 text-white'
+                                    : 'text-zinc-400 hover:text-zinc-200'
+                                }`}
+                              >
+                                Arrastrar
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setTriageMap((prev) => ({ ...prev, [p.id]: 'descartar' }))
+                                }
+                                className={`rounded-md px-2.5 py-1 font-medium transition ${
+                                  accion === 'descartar'
+                                    ? 'bg-red-500/80 text-white'
+                                    : 'text-zinc-400 hover:text-zinc-200'
+                                }`}
+                              >
+                                Descartar
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div className="rounded-xl border border-purple-500/20 bg-purple-500/5 px-3.5 py-2.5 text-xs text-zinc-300">
+                  Se generarán automáticamente{' '}
+                  <strong className="text-purple-300">{preview.cantidadGenerados}</strong> gastos
+                  pendientes desde el Maestro de Fijos y Servicios. Las suscripciones solo se
+                  muestran en el widget informativo.
+                </div>
+
+                <label className="flex items-center gap-2 text-xs text-zinc-400">
+                  <input
+                    type="checkbox"
+                    checked={cerrarAnterior}
+                    onChange={(e) => setCerrarAnterior(e.target.checked)}
+                    className="h-4 w-4 accent-purple-500"
+                  />
+                  Marcar {preview.periodoAnterior} como cerrado
+                </label>
+              </>
+            )}
+
+            {error && (
+              <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-400">
+                {error}
+              </p>
+            )}
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-xl border border-zinc-800 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-900"
+              >
+                Cancelar
+              </button>
+              {!preview.existeSiguiente && (
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="neon-glow inline-flex items-center gap-1.5 rounded-xl bg-purple-600 px-4 py-2 text-sm font-semibold text-white hover:bg-purple-500 disabled:opacity-50"
+                >
+                  {submitting ? 'Iniciando...' : `Crear ${preview.periodoSiguiente}`}
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}
