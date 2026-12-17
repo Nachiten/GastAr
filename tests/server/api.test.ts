@@ -1,0 +1,487 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { DatabaseSync } from 'node:sqlite';
+import { app } from '../../src/server/index';
+import type { Env } from '../../src/server/types';
+import { createTestD1 } from './d1-shim';
+
+describe('API Hono + D1 (integración)', () => {
+  let db: D1Database;
+  let sqlite: DatabaseSync;
+
+  beforeEach(() => {
+    const created = createTestD1();
+    db = created.db;
+    sqlite = created.sqlite;
+  });
+
+  function envFor(
+    email: string,
+    overrides: Partial<Env> = {},
+  ): Env {
+    return {
+      DB: db,
+      DEV_USER_EMAIL: email,
+      ALLOWED_EMAILS: 'nacho@test.com,ary@test.com',
+      ...overrides,
+    };
+  }
+
+  async function req(
+    path: string,
+    opts: {
+      method?: string;
+      body?: unknown;
+      env?: Env;
+      urlBase?: string;
+      headers?: Record<string, string>;
+    } = {},
+  ) {
+    const url = `${opts.urlBase ?? 'http://localhost:5173'}${path}`;
+    const headers: Record<string, string> = { ...(opts.headers ?? {}) };
+    let bodyStr: string | undefined;
+    if (opts.body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      bodyStr = JSON.stringify(opts.body);
+    }
+    return app.request(
+      url,
+      { method: opts.method ?? 'GET', headers, body: bodyStr },
+      opts.env ?? envFor('nacho@test.com'),
+    );
+  }
+
+  describe('autenticación y allowlist', () => {
+    it('rechaza con 403 si el email no está en ALLOWED_EMAILS', async () => {
+      const res = await req('/api/health', {
+        env: envFor('intruso@test.com'),
+      });
+      expect(res.status).toBe(403);
+    });
+
+    it('bloquea bypass DEV_USER_EMAIL si CF_ACCESS_AUD está configurado', async () => {
+      const res = await req('/api/health', {
+        env: envFor('nacho@test.com', {
+          CF_ACCESS_AUD: 'aud-prod-123',
+          CF_ACCESS_TEAM_DOMAIN: 'equipo.cloudflareaccess.com',
+        }),
+      });
+      expect(res.status).toBe(401);
+    });
+
+    it('bloquea bypass DEV_USER_EMAIL si el host no es localhost ni 127.0.0.1', async () => {
+      const res = await req('/api/health', {
+        urlBase: 'https://gastar.workers.dev',
+        env: envFor('nacho@test.com'),
+      });
+      expect(res.status).toBe(401);
+    });
+
+    it('permite 127.0.0.1 en desarrollo local sin CF_ACCESS_AUD', async () => {
+      const res = await req('/api/health', {
+        urlBase: 'http://127.0.0.1:5173',
+        env: envFor('nacho@test.com'),
+      });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ ok: true, userEmail: 'nacho@test.com' });
+    });
+  });
+
+  describe('aislamiento multi-usuario', () => {
+    it('aísla períodos, tarjetas y gastos entre dos user_email', async () => {
+      const envA = envFor('nacho@test.com');
+      const envB = envFor('ary@test.com');
+
+      // Usuario A crea período, tarjeta y gasto
+      const pA = await req('/api/periodos', {
+        method: 'POST',
+        env: envA,
+        body: { periodo: '2026-12', saldoInicialCentavos: 100_000_00, sueldoCentavos: 500_000_00 },
+      });
+      expect(pA.status).toBe(201);
+
+      const tA = await req('/api/config/tarjetas', {
+        method: 'POST',
+        env: envA,
+        body: { nombre: 'Visa Nacho', esTercero: false },
+      });
+      const { tarjeta: tarjetaA } = (await tA.json()) as { tarjeta: { id: number } };
+
+      const gA = await req('/api/gastos', {
+        method: 'POST',
+        env: envA,
+        body: {
+          periodo: '2026-12',
+          precioCentavos: 25_000_00,
+          descripcion: 'Café Nacho',
+          tipo: 'variable',
+          estado: 'ejecutado',
+        },
+      });
+      const { gasto: gastoA } = (await gA.json()) as { gasto: { id: number } };
+
+      // Usuario B no ve los períodos ni gastos de A
+      const listPeriodosB = await req('/api/periodos', { env: envB });
+      expect(((await listPeriodosB.json()) as { periodos: unknown[] }).periodos).toHaveLength(0);
+
+      const dashB = await req('/api/periodos/2026-12/dashboard', { env: envB });
+      expect(dashB.status).toBe(404);
+
+      // Usuario B no puede editar ni borrar el gasto de A
+      const patchGastoA = await req(`/api/gastos/${gastoA.id}`, {
+        method: 'PATCH',
+        env: envB,
+        body: { descripcion: 'Hackeado' },
+      });
+      expect(patchGastoA.status).toBe(404);
+
+      const delGastoA = await req(`/api/gastos/${gastoA.id}`, {
+        method: 'DELETE',
+        env: envB,
+      });
+      expect(delGastoA.status).toBe(404);
+
+      // Usuario B crea su propio 2026-12 y no puede usar la tarjeta de A
+      await req('/api/periodos', {
+        method: 'POST',
+        env: envB,
+        body: { periodo: '2026-12', saldoInicialCentavos: 0, sueldoCentavos: 300_000_00 },
+      });
+      const crossCard = await req('/api/gastos', {
+        method: 'POST',
+        env: envB,
+        body: {
+          periodo: '2026-12',
+          precioCentavos: 10_000_00,
+          descripcion: 'Intento tarjeta ajena',
+          tipo: 'tarjeta',
+          tarjetaId: tarjetaA.id,
+          estado: 'ejecutado',
+        },
+      });
+      expect(crossCard.status).toBe(404);
+    });
+  });
+
+  describe('invariantes de gastos (cuotas y tarjetas)', () => {
+    beforeEach(async () => {
+      await req('/api/periodos', {
+        method: 'POST',
+        body: { periodo: '2026-12', saldoInicialCentavos: 0, sueldoCentavos: 1_000_000_00 },
+      });
+    });
+
+    it('rechaza cuota_actual, cuota_total o tarjetaId en gastos no-tarjeta (POST y PATCH)', async () => {
+      const conCuota = await req('/api/gastos', {
+        method: 'POST',
+        body: {
+          periodo: '2026-12',
+          precioCentavos: 15_000_00,
+          descripcion: 'Súper',
+          tipo: 'variable',
+          estado: 'ejecutado',
+          cuotaActual: 1,
+          cuotaTotal: 3,
+        },
+      });
+      expect(conCuota.status).toBe(400);
+
+      const conTarjeta = await req('/api/gastos', {
+        method: 'POST',
+        body: {
+          periodo: '2026-12',
+          precioCentavos: 15_000_00,
+          descripcion: 'Súper',
+          tipo: 'unico',
+          estado: 'ejecutado',
+          tarjetaId: 1,
+        },
+      });
+      expect(conTarjeta.status).toBe(400);
+
+      const tarjetaSinId = await req('/api/gastos', {
+        method: 'POST',
+        body: {
+          periodo: '2026-12',
+          precioCentavos: 15_000_00,
+          descripcion: 'Resumen',
+          tipo: 'tarjeta',
+          estado: 'ejecutado',
+        },
+      });
+      expect(tarjetaSinId.status).toBe(400);
+
+      // Crear variable válido e intentar agregarle cuota vía PATCH
+      const ok = await req('/api/gastos', {
+        method: 'POST',
+        body: {
+          periodo: '2026-12',
+          precioCentavos: 5_000_00,
+          descripcion: 'Café',
+          tipo: 'variable',
+          estado: 'ejecutado',
+        },
+      });
+      expect(ok.status).toBe(201);
+      const { gasto } = (await ok.json()) as { gasto: { id: number } };
+
+      const patchInvalido = await req(`/api/gastos/${gasto.id}`, {
+        method: 'PATCH',
+        body: { cuotaActual: 1, cuotaTotal: 6 },
+      });
+      expect(patchInvalido.status).toBe(400);
+    });
+  });
+
+  describe('saldos_reales UNIQUE(user_email, periodo, cuenta)', () => {
+    it('actualiza sin duplicar al hacer upsert y respeta constraint UNIQUE en DB', async () => {
+      await req('/api/periodos', {
+        method: 'POST',
+        body: { periodo: '2026-12', saldoInicialCentavos: 0, sueldoCentavos: 500_000_00 },
+      });
+
+      const r1 = await req('/api/periodos/2026-12/saldos-reales', {
+        method: 'PUT',
+        body: { cuenta: 'MP', montoCentavos: 100_000_00 },
+      });
+      expect(r1.status).toBe(200);
+
+      const r2 = await req('/api/periodos/2026-12/saldos-reales', {
+        method: 'PUT',
+        body: { cuenta: 'MP', montoCentavos: 125_000_00 },
+      });
+      expect(r2.status).toBe(200);
+
+      const dashRes = await req('/api/periodos/2026-12/dashboard');
+      const dashData = (await dashRes.json()) as {
+        saldosReales: Array<{ cuenta: string; montoCentavos: number }>;
+      };
+      expect(dashData.saldosReales).toHaveLength(1);
+      expect(dashData.saldosReales[0]?.montoCentavos).toBe(125_000_00);
+
+      // Verificar que el constraint UNIQUE existe a nivel SQLite
+      expect(() => {
+        sqlite
+          .prepare(
+            "INSERT INTO saldos_reales (user_email, periodo, cuenta, monto_centavos) VALUES ('nacho@test.com', '2026-12', 'MP', 999)",
+          )
+          .run();
+      }).toThrow(/UNIQUE constraint failed/i);
+    });
+  });
+
+  describe('soft-delete de tarjetas con historial', () => {
+    it('desactiva tarjeta si tiene gastos y la borra si no tiene historial', async () => {
+      await req('/api/periodos', {
+        method: 'POST',
+        body: { periodo: '2026-12', saldoInicialCentavos: 0, sueldoCentavos: 500_000_00 },
+      });
+
+      const t1Res = await req('/api/config/tarjetas', {
+        method: 'POST',
+        body: { nombre: 'Visa Nacho', esTercero: false },
+      });
+      const { tarjeta: t1 } = (await t1Res.json()) as { tarjeta: { id: number } };
+
+      const t2Res = await req('/api/config/tarjetas', {
+        method: 'POST',
+        body: { nombre: 'Amex Sin Uso', esTercero: false },
+      });
+      const { tarjeta: t2 } = (await t2Res.json()) as { tarjeta: { id: number } };
+
+      // Asociar un gasto a t1
+      const gRes = await req('/api/gastos', {
+        method: 'POST',
+        body: {
+          periodo: '2026-12',
+          precioCentavos: 50_000_00,
+          descripcion: 'Resumen Visa',
+          tipo: 'tarjeta',
+          tarjetaId: t1.id,
+          estado: 'ejecutado',
+        },
+      });
+      expect(gRes.status).toBe(201);
+
+      // Borrar t1 -> soft-delete (activa = false)
+      const del1 = await req(`/api/config/tarjetas/${t1.id}`, { method: 'DELETE' });
+      expect(del1.status).toBe(200);
+      const del1Json = (await del1.json()) as {
+        softDeleted: boolean;
+        tarjeta: { activa: boolean };
+      };
+      expect(del1Json.softDeleted).toBe(true);
+      expect(del1Json.tarjeta.activa).toBe(false);
+
+      // Borrar t2 -> hard-delete
+      const del2 = await req(`/api/config/tarjetas/${t2.id}`, { method: 'DELETE' });
+      expect(del2.status).toBe(200);
+      const del2Json = (await del2.json()) as { softDeleted: boolean };
+      expect(del2Json.softDeleted).toBe(false);
+
+      const listRes = await req('/api/config/tarjetas');
+      const { tarjetas } = (await listRes.json()) as {
+        tarjetas: Array<{ id: number; activa: boolean }>;
+      };
+      expect(tarjetas).toHaveLength(1);
+      expect(tarjetas[0]?.id).toBe(t1.id);
+      expect(tarjetas[0]?.activa).toBe(false);
+    });
+  });
+
+  describe('Iniciar nuevo mes atómico (triage + generación + servicios estimados)', () => {
+    it('ejecuta triage, cierra mes anterior y genera fijos/servicios estimados atómicamente', async () => {
+      await req('/api/periodos', {
+        method: 'POST',
+        body: { periodo: '2026-12', saldoInicialCentavos: 100_000_00, sueldoCentavos: 800_000_00 },
+      });
+
+      // Crear reglas en maestro: 1 fijo mensual y 1 servicio mensual
+      await req('/api/config/maestro', {
+        method: 'POST',
+        body: {
+          nombre: 'Alquiler',
+          montoCentavos: 400_000_00,
+          categoria: 'Vivienda',
+          tipo: 'fijo',
+          frecuencia: 'mensual',
+          diaMes: 5,
+        },
+      });
+      const servRes = await req('/api/config/maestro', {
+        method: 'POST',
+        body: {
+          nombre: 'Luz Edenor',
+          montoCentavos: 30_000_00,
+          categoria: 'Servicios',
+          tipo: 'servicio',
+          frecuencia: 'mensual',
+          diaMes: 15,
+        },
+      });
+      const { item: reglaLuz } = (await servRes.json()) as { item: { id: number } };
+
+      // En dic 2026, Luz Edenor se pagó a $48.500 (debe usarse como estimado en ene 2027)
+      await req('/api/gastos', {
+        method: 'POST',
+        body: {
+          periodo: '2026-12',
+          precioCentavos: 48_500_00,
+          descripcion: 'Luz Edenor',
+          categoria: 'Servicios',
+          tipo: 'servicio',
+          estado: 'ejecutado',
+          reglaOrigenId: reglaLuz.id,
+        },
+      });
+
+      // Dos pendientes en 2026-12: uno para arrastrar y otro para descartar
+      const p1Res = await req('/api/gastos', {
+        method: 'POST',
+        body: {
+          periodo: '2026-12',
+          precioCentavos: 20_000_00,
+          descripcion: 'Pendiente a arrastrar',
+          tipo: 'unico',
+          estado: 'pendiente',
+        },
+      });
+      const { gasto: pArrastrar } = (await p1Res.json()) as { gasto: { id: number } };
+
+      const p2Res = await req('/api/gastos', {
+        method: 'POST',
+        body: {
+          periodo: '2026-12',
+          precioCentavos: 10_000_00,
+          descripcion: 'Pendiente a descartar',
+          tipo: 'unico',
+          estado: 'pendiente',
+        },
+      });
+      const { gasto: pDescartar } = (await p2Res.json()) as { gasto: { id: number } };
+
+      // Iniciar 2027-01
+      const initRes = await req('/api/periodos/2026-12/iniciar-siguiente', {
+        method: 'POST',
+        body: {
+          saldoInicialCentavos: 250_000_00,
+          sueldoCentavos: 850_000_00,
+          cerrarAnterior: true,
+          triage: [
+            { gastoId: pArrastrar.id, accion: 'arrastrar' },
+            { gastoId: pDescartar.id, accion: 'descartar' },
+          ],
+        },
+      });
+      expect(initRes.status).toBe(201);
+      expect(await initRes.json()).toEqual({
+        periodo: '2027-01',
+        generadosCount: 2,
+        arrastradosCount: 1,
+        descartadosCount: 1,
+      });
+
+      // Verificar 2026-12 cerrado y sin pendientes
+      const dashDic = (await (
+        await req('/api/periodos/2026-12/dashboard')
+      ).json()) as { periodo: { cerrado: boolean }; dashboard: { bloques: { pendientes: { gastos: unknown[] } } } };
+      expect(dashDic.periodo.cerrado).toBe(true);
+      expect(dashDic.dashboard.bloques.pendientes.gastos).toHaveLength(0);
+
+      // Verificar 2027-01 tiene 3 pendientes: arrastrado + Alquiler + Luz Edenor ($48.500 estimado)
+      const gastosEne = (await (await req('/api/gastos?periodo=2027-01')).json()) as {
+        gastos: Array<{ descripcion: string; precioCentavos: number; esEstimado: boolean }>;
+      };
+      expect(gastosEne.gastos).toHaveLength(3);
+      const luzEne = gastosEne.gastos.find((g) => g.descripcion === 'Luz Edenor');
+      expect(luzEne).toMatchObject({ precioCentavos: 48_500_00, esEstimado: true });
+      expect(gastosEne.gastos.some((g) => g.descripcion === 'Pendiente a arrastrar')).toBe(true);
+      expect(gastosEne.gastos.some((g) => g.descripcion === 'Pendiente a descartar')).toBe(false);
+    });
+
+    it('revierte todo el batch si falla una operación dentro de iniciar-siguiente', async () => {
+      await req('/api/periodos', {
+        method: 'POST',
+        body: { periodo: '2026-12', saldoInicialCentavos: 0, sueldoCentavos: 500_000_00 },
+      });
+
+      // Inyectar trigger que aborta el insert en gastos para simular fallo a mitad del batch
+      sqlite.exec(`
+        CREATE TRIGGER fail_gasto_insert BEFORE INSERT ON gastos
+        WHEN NEW.periodo = '2027-01'
+        BEGIN
+          SELECT RAISE(ABORT, 'simulated batch failure');
+        END;
+      `);
+
+      await req('/api/config/maestro', {
+        method: 'POST',
+        body: {
+          nombre: 'Alquiler',
+          montoCentavos: 400_000_00,
+          tipo: 'fijo',
+          frecuencia: 'mensual',
+          diaMes: 5,
+        },
+      });
+
+      const failRes = await req('/api/periodos/2026-12/iniciar-siguiente', {
+        method: 'POST',
+        body: {
+          saldoInicialCentavos: 100_000_00,
+          sueldoCentavos: 500_000_00,
+          cerrarAnterior: true,
+          triage: [],
+        },
+      });
+      expect(failRes.status).toBe(500);
+
+      // Ni se creó 2027-01 ni se cerró 2026-12 (rollback atómico)
+      const dashEne = await req('/api/periodos/2027-01/dashboard');
+      expect(dashEne.status).toBe(404);
+      const dashDic = (await (
+        await req('/api/periodos/2026-12/dashboard')
+      ).json()) as { periodo: { cerrado: boolean } };
+      expect(dashDic.periodo.cerrado).toBe(false);
+    });
+  });
+});

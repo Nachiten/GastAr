@@ -1,0 +1,398 @@
+import { Hono } from 'hono';
+import { zValidator } from '@hono/zod-validator';
+import { z } from 'zod';
+import { and, asc, desc, eq } from 'drizzle-orm';
+import {
+  ESTADO_SUSCRIPCION,
+  FRECUENCIA_MAESTRO,
+  FRECUENCIA_SUSCRIPCION,
+  MONEDA_SUSCRIPCION,
+  TIPO_MAESTRO,
+  gastos,
+  gastosFijosMaestro,
+  periodos,
+  saldosReales,
+  suscripciones,
+  tarjetas,
+} from '../../db/schema';
+import type { AppEnv } from '../types';
+
+const crearTarjetaSchema = z.object({
+  nombre: z.string().trim().min(1).max(80),
+  esTercero: z.boolean().optional().default(false),
+});
+
+const actualizarTarjetaSchema = z.object({
+  nombre: z.string().trim().min(1).max(80).optional(),
+  esTercero: z.boolean().optional(),
+  activa: z.boolean().optional(),
+});
+
+const crearMaestroSchema = z
+  .object({
+    nombre: z.string().trim().min(1).max(120),
+    montoCentavos: z.number().int(),
+    categoria: z.string().trim().max(80).optional().default(''),
+    tipo: z.enum(TIPO_MAESTRO),
+    frecuencia: z.enum(FRECUENCIA_MAESTRO),
+    diaSemana: z.number().int().min(0).max(6).nullable().optional().default(null),
+    diaMes: z.number().int().min(1).max(31).nullable().optional().default(null),
+    cantidadMensual: z.number().int().min(1).max(31).nullable().optional().default(null),
+    activo: z.boolean().optional().default(true),
+  })
+  .superRefine((data, ctx) => {
+    if (data.frecuencia === 'semanal' && data.diaSemana === null) {
+      ctx.addIssue({ code: 'custom', message: 'diaSemana es obligatorio para frecuencia semanal' });
+    }
+    if (data.frecuencia === 'mensual' && data.diaMes === null) {
+      ctx.addIssue({ code: 'custom', message: 'diaMes es obligatorio para frecuencia mensual' });
+    }
+    if (data.frecuencia === 'cantidad_fija' && data.cantidadMensual === null) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'cantidadMensual es obligatorio para frecuencia cantidad_fija',
+      });
+    }
+  });
+
+const actualizarMaestroSchema = z.object({
+  nombre: z.string().trim().min(1).max(120).optional(),
+  montoCentavos: z.number().int().optional(),
+  categoria: z.string().trim().max(80).optional(),
+  tipo: z.enum(TIPO_MAESTRO).optional(),
+  frecuencia: z.enum(FRECUENCIA_MAESTRO).optional(),
+  diaSemana: z.number().int().min(0).max(6).nullable().optional(),
+  diaMes: z.number().int().min(1).max(31).nullable().optional(),
+  cantidadMensual: z.number().int().min(1).max(31).nullable().optional(),
+  activo: z.boolean().optional(),
+});
+
+const crearSuscripcionSchema = z
+  .object({
+    nombre: z.string().trim().min(1).max(120),
+    montoCentavos: z.number().int(),
+    moneda: z.enum(MONEDA_SUSCRIPCION),
+    estado: z.enum(ESTADO_SUSCRIPCION).optional().default('activa'),
+    frecuencia: z.enum(FRECUENCIA_SUSCRIPCION),
+    diaRenovacion: z.number().int().min(1).max(31),
+    mesRenovacion: z.number().int().min(1).max(12).nullable().optional().default(null),
+  })
+  .superRefine((data, ctx) => {
+    if (data.frecuencia === 'anual' && data.mesRenovacion === null) {
+      ctx.addIssue({ code: 'custom', message: 'mesRenovacion es obligatorio para suscripción anual' });
+    }
+  });
+
+const actualizarSuscripcionSchema = z.object({
+  nombre: z.string().trim().min(1).max(120).optional(),
+  montoCentavos: z.number().int().optional(),
+  moneda: z.enum(MONEDA_SUSCRIPCION).optional(),
+  estado: z.enum(ESTADO_SUSCRIPCION).optional(),
+  frecuencia: z.enum(FRECUENCIA_SUSCRIPCION).optional(),
+  diaRenovacion: z.number().int().min(1).max(31).optional(),
+  mesRenovacion: z.number().int().min(1).max(12).nullable().optional(),
+});
+
+function csvCell(value: string | number | boolean | null | undefined): string {
+  const str = value === null || value === undefined ? '' : String(value);
+  const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  if (/[",\n\r]/.test(safe)) {
+    return `"${safe.replace(/"/g, '""')}"`;
+  }
+  return safe;
+}
+
+function isUniqueConstraintError(err: unknown): boolean {
+  return err instanceof Error && /UNIQUE constraint failed/i.test(err.message);
+}
+
+export const configRoute = new Hono<AppEnv>()
+  // --- Tarjetas ---
+  .get('/tarjetas', async (c) => {
+    const db = c.get('db');
+    const userEmail = c.get('userEmail');
+    const list = await db
+      .select()
+      .from(tarjetas)
+      .where(eq(tarjetas.userEmail, userEmail))
+      .orderBy(desc(tarjetas.activa), asc(tarjetas.esTercero), asc(tarjetas.nombre));
+    return c.json({ tarjetas: list });
+  })
+  .post('/tarjetas', zValidator('json', crearTarjetaSchema), async (c) => {
+    const db = c.get('db');
+    const userEmail = c.get('userEmail');
+    const body = c.req.valid('json');
+    try {
+      const [creada] = await db
+        .insert(tarjetas)
+        .values({
+          userEmail,
+          nombre: body.nombre,
+          esTercero: body.esTercero,
+          activa: true,
+        })
+        .returning();
+      return c.json({ tarjeta: creada }, 201);
+    } catch (err) {
+      if (isUniqueConstraintError(err)) {
+        return c.json({ error: `Ya existe una tarjeta llamada "${body.nombre}"` }, 409);
+      }
+      throw err;
+    }
+  })
+  .patch('/tarjetas/:id', zValidator('json', actualizarTarjetaSchema), async (c) => {
+    const db = c.get('db');
+    const userEmail = c.get('userEmail');
+    const id = Number(c.req.param('id'));
+    if (!Number.isInteger(id) || id <= 0) return c.json({ error: 'ID inválido' }, 400);
+    const body = c.req.valid('json');
+
+    try {
+      const [updated] = await db
+        .update(tarjetas)
+        .set(body)
+        .where(and(eq(tarjetas.id, id), eq(tarjetas.userEmail, userEmail)))
+        .returning();
+      if (!updated) return c.json({ error: 'Tarjeta no encontrada' }, 404);
+      return c.json({ tarjeta: updated });
+    } catch (err) {
+      if (isUniqueConstraintError(err)) {
+        return c.json({ error: 'Ya existe otra tarjeta con ese nombre' }, 409);
+      }
+      throw err;
+    }
+  })
+  .delete('/tarjetas/:id', async (c) => {
+    const db = c.get('db');
+    const userEmail = c.get('userEmail');
+    const id = Number(c.req.param('id'));
+    if (!Number.isInteger(id) || id <= 0) return c.json({ error: 'ID inválido' }, 400);
+
+    const existente = await db
+      .select()
+      .from(tarjetas)
+      .where(and(eq(tarjetas.id, id), eq(tarjetas.userEmail, userEmail)))
+      .get();
+    if (!existente) return c.json({ error: 'Tarjeta no encontrada' }, 404);
+
+    const tieneGastos = await db
+      .select({ id: gastos.id })
+      .from(gastos)
+      .where(and(eq(gastos.userEmail, userEmail), eq(gastos.tarjetaId, id)))
+      .get();
+
+    if (tieneGastos) {
+      const [desactivada] = await db
+        .update(tarjetas)
+        .set({ activa: false })
+        .where(and(eq(tarjetas.id, id), eq(tarjetas.userEmail, userEmail)))
+        .returning();
+      return c.json({ softDeleted: true, tarjeta: desactivada });
+    }
+
+    await db.delete(tarjetas).where(and(eq(tarjetas.id, id), eq(tarjetas.userEmail, userEmail)));
+    return c.json({ softDeleted: false, deletedId: id });
+  })
+
+  // --- Maestro de Fijos y Servicios ---
+  .get('/maestro', async (c) => {
+    const db = c.get('db');
+    const userEmail = c.get('userEmail');
+    const list = await db
+      .select()
+      .from(gastosFijosMaestro)
+      .where(eq(gastosFijosMaestro.userEmail, userEmail))
+      .orderBy(desc(gastosFijosMaestro.activo), asc(gastosFijosMaestro.tipo), asc(gastosFijosMaestro.nombre));
+    return c.json({ maestro: list });
+  })
+  .post('/maestro', zValidator('json', crearMaestroSchema), async (c) => {
+    const db = c.get('db');
+    const userEmail = c.get('userEmail');
+    const body = c.req.valid('json');
+    const [creado] = await db
+      .insert(gastosFijosMaestro)
+      .values({ userEmail, ...body })
+      .returning();
+    return c.json({ item: creado }, 201);
+  })
+  .patch('/maestro/:id', zValidator('json', actualizarMaestroSchema), async (c) => {
+    const db = c.get('db');
+    const userEmail = c.get('userEmail');
+    const id = Number(c.req.param('id'));
+    if (!Number.isInteger(id) || id <= 0) return c.json({ error: 'ID inválido' }, 400);
+    const body = c.req.valid('json');
+
+    const [updated] = await db
+      .update(gastosFijosMaestro)
+      .set(body)
+      .where(and(eq(gastosFijosMaestro.id, id), eq(gastosFijosMaestro.userEmail, userEmail)))
+      .returning();
+    if (!updated) return c.json({ error: 'Regla no encontrada' }, 404);
+    return c.json({ item: updated });
+  })
+  .delete('/maestro/:id', async (c) => {
+    const db = c.get('db');
+    const userEmail = c.get('userEmail');
+    const id = Number(c.req.param('id'));
+    if (!Number.isInteger(id) || id <= 0) return c.json({ error: 'ID inválido' }, 400);
+
+    const [deleted] = await db
+      .delete(gastosFijosMaestro)
+      .where(and(eq(gastosFijosMaestro.id, id), eq(gastosFijosMaestro.userEmail, userEmail)))
+      .returning();
+    if (!deleted) return c.json({ error: 'Regla no encontrada' }, 404);
+    return c.json({ deletedId: id });
+  })
+
+  // --- Suscripciones ---
+  .get('/suscripciones', async (c) => {
+    const db = c.get('db');
+    const userEmail = c.get('userEmail');
+    const list = await db
+      .select()
+      .from(suscripciones)
+      .where(eq(suscripciones.userEmail, userEmail))
+      .orderBy(asc(suscripciones.estado), asc(suscripciones.diaRenovacion), asc(suscripciones.nombre));
+    return c.json({ suscripciones: list });
+  })
+  .post('/suscripciones', zValidator('json', crearSuscripcionSchema), async (c) => {
+    const db = c.get('db');
+    const userEmail = c.get('userEmail');
+    const body = c.req.valid('json');
+    const [creada] = await db
+      .insert(suscripciones)
+      .values({ userEmail, ...body })
+      .returning();
+    return c.json({ suscripcion: creada }, 201);
+  })
+  .patch('/suscripciones/:id', zValidator('json', actualizarSuscripcionSchema), async (c) => {
+    const db = c.get('db');
+    const userEmail = c.get('userEmail');
+    const id = Number(c.req.param('id'));
+    if (!Number.isInteger(id) || id <= 0) return c.json({ error: 'ID inválido' }, 400);
+    const body = c.req.valid('json');
+
+    const [updated] = await db
+      .update(suscripciones)
+      .set(body)
+      .where(and(eq(suscripciones.id, id), eq(suscripciones.userEmail, userEmail)))
+      .returning();
+    if (!updated) return c.json({ error: 'Suscripción no encontrada' }, 404);
+    return c.json({ suscripcion: updated });
+  })
+  .delete('/suscripciones/:id', async (c) => {
+    const db = c.get('db');
+    const userEmail = c.get('userEmail');
+    const id = Number(c.req.param('id'));
+    if (!Number.isInteger(id) || id <= 0) return c.json({ error: 'ID inválido' }, 400);
+
+    const [deleted] = await db
+      .delete(suscripciones)
+      .where(and(eq(suscripciones.id, id), eq(suscripciones.userEmail, userEmail)))
+      .returning();
+    if (!deleted) return c.json({ error: 'Suscripción no encontrada' }, 404);
+    return c.json({ deletedId: id });
+  })
+
+  // --- Exportación manual (.json / .csv) ---
+  .get('/export', async (c) => {
+    const db = c.get('db');
+    const userEmail = c.get('userEmail');
+    const format = c.req.query('format') === 'csv' ? 'csv' : 'json';
+    const periodoParam = c.req.query('periodo');
+
+    const [periodosList, tarjetasList, gastosList, saldosList, maestroList, suscripcionesList] =
+      await Promise.all([
+        db
+          .select()
+          .from(periodos)
+          .where(eq(periodos.userEmail, userEmail))
+          .orderBy(desc(periodos.periodo)),
+        db.select().from(tarjetas).where(eq(tarjetas.userEmail, userEmail)),
+        db
+          .select()
+          .from(gastos)
+          .where(
+            periodoParam
+              ? and(eq(gastos.userEmail, userEmail), eq(gastos.periodo, periodoParam))
+              : eq(gastos.userEmail, userEmail),
+          )
+          .orderBy(desc(gastos.periodo), asc(gastos.dia), asc(gastos.id)),
+        db
+          .select()
+          .from(saldosReales)
+          .where(
+            periodoParam
+              ? and(eq(saldosReales.userEmail, userEmail), eq(saldosReales.periodo, periodoParam))
+              : eq(saldosReales.userEmail, userEmail),
+          ),
+        db.select().from(gastosFijosMaestro).where(eq(gastosFijosMaestro.userEmail, userEmail)),
+        db.select().from(suscripciones).where(eq(suscripciones.userEmail, userEmail)),
+      ]);
+
+    if (format === 'csv') {
+      const tarjetasMap = new Map(tarjetasList.map((t) => [t.id, t.nombre]));
+      const header = [
+        'periodo',
+        'dia',
+        'descripcion',
+        'categoria',
+        'tipo',
+        'estado',
+        'forma_pago',
+        'tarjeta',
+        'monto',
+        'moneda',
+        'cuota_actual',
+        'cuota_total',
+        'es_estimado',
+      ].join(',');
+
+      const rows = gastosList.map((g) => {
+        const moneda = g.tipo === 'tarjeta_usd' ? 'USD' : 'ARS';
+        const monto = (g.precioCentavos / 100).toFixed(2);
+        return [
+          csvCell(g.periodo),
+          csvCell(g.dia),
+          csvCell(g.descripcion),
+          csvCell(g.categoria),
+          csvCell(g.tipo),
+          csvCell(g.estado),
+          csvCell(g.formaPago),
+          csvCell(g.tarjetaId ? (tarjetasMap.get(g.tarjetaId) ?? '') : ''),
+          csvCell(monto),
+          csvCell(moneda),
+          csvCell(g.cuotaActual),
+          csvCell(g.cuotaTotal),
+          csvCell(g.esEstimado ? 'si' : 'no'),
+        ].join(',');
+      });
+
+      const csv = `\uFEFF${[header, ...rows].join('\n')}\n`;
+      const suffix = periodoParam ? `-${periodoParam}` : '';
+      return new Response(csv, {
+        headers: {
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': `attachment; filename="gastar-gastos${suffix}.csv"`,
+        },
+      });
+    }
+
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      userEmail,
+      periodos: periodosList,
+      tarjetas: tarjetasList,
+      gastos: gastosList,
+      saldosReales: saldosList,
+      maestro: maestroList,
+      suscripciones: suscripcionesList,
+    };
+    const suffix = periodoParam ? `-${periodoParam}` : '';
+    return new Response(JSON.stringify(payload, null, 2), {
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Content-Disposition': `attachment; filename="gastar-backup${suffix}.json"`,
+      },
+    });
+  });
