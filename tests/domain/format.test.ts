@@ -44,6 +44,8 @@ describe('formateo y parseo de montos (es-AR)', () => {
     expect(formatMontoInput('45000,')).toBe('45.000,');
     expect(formatMontoInput('45000,5')).toBe('45.000,5');
     expect(formatMontoInput('45000,509')).toBe('45.000,50');
+    expect(formatMontoInput('999999999999999')).toBe('99.999.999.999');
+    expect(parseMontoACentavos('999.999.999.999')).toBeNull();
     expect(formatMontoInput(',5')).toBe('0,5');
     expect(centavosAInput(45_000_00)).toBe('45.000');
     expect(centavosAInput(45_000_50)).toBe('45.000,50');

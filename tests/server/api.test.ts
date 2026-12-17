@@ -799,5 +799,24 @@ describe('API Hono + D1 (integración)', () => {
       });
       expect(del.status).toBe(200);
     });
+
+    it('rechaza montos fuera de rango con 400', async () => {
+      await req('/api/periodos', {
+        method: 'POST',
+        body: { periodo: '2026-12', saldoInicialCentavos: 0, sueldoCentavos: 500_000_00 },
+      });
+
+      const elon = await req('/api/gastos', {
+        method: 'POST',
+        body: {
+          periodo: '2026-12',
+          precioCentavos: 99_999_999_999_999,
+          descripcion: 'Compra Marte',
+          tipo: 'unico',
+          estado: 'ejecutado',
+        },
+      });
+      expect(elon.status).toBe(400);
+    });
   });
 });

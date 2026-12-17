@@ -16,6 +16,7 @@ import {
 import {
   calcularDashboard,
   hoyArgentina,
+  MAX_MONTO_CENTAVOS,
   periodoActualArgentina,
   siguientePeriodo,
 } from '../../domain/presupuesto';
@@ -23,30 +24,35 @@ import { generarPendientesDelMes } from '../../domain/recurrencia';
 import type { AppEnv } from '../types';
 
 const periodoRegex = /^\d{4}-(0[1-9]|1[0-2])$/;
+const montoCentavosSchema = z
+  .number()
+  .int()
+  .min(-MAX_MONTO_CENTAVOS, 'Monto fuera de rango')
+  .max(MAX_MONTO_CENTAVOS, 'Monto fuera de rango');
 
 const crearPeriodoSchema = z.object({
   periodo: z.string().regex(periodoRegex, 'Formato de período inválido (YYYY-MM)'),
-  saldoInicialCentavos: z.number().int(),
-  sueldoCentavos: z.number().int(),
-  presupuestoSemanalCentavos: z.number().int().optional(),
+  saldoInicialCentavos: montoCentavosSchema,
+  sueldoCentavos: montoCentavosSchema,
+  presupuestoSemanalCentavos: montoCentavosSchema.optional(),
 });
 
 const actualizarPeriodoSchema = z.object({
-  saldoInicialCentavos: z.number().int().optional(),
-  sueldoCentavos: z.number().int().optional(),
-  presupuestoSemanalCentavos: z.number().int().optional(),
+  saldoInicialCentavos: montoCentavosSchema.optional(),
+  sueldoCentavos: montoCentavosSchema.optional(),
+  presupuestoSemanalCentavos: montoCentavosSchema.optional(),
   cerrado: z.boolean().optional(),
 });
 
 const saldoRealSchema = z.object({
   cuenta: z.string().trim().min(1).max(60),
-  montoCentavos: z.number().int(),
+  montoCentavos: montoCentavosSchema,
 });
 
 const iniciarSiguienteSchema = z.object({
-  saldoInicialCentavos: z.number().int(),
-  sueldoCentavos: z.number().int(),
-  presupuestoSemanalCentavos: z.number().int().optional(),
+  saldoInicialCentavos: montoCentavosSchema,
+  sueldoCentavos: montoCentavosSchema,
+  presupuestoSemanalCentavos: montoCentavosSchema.optional(),
   cerrarAnterior: z.boolean().optional().default(true),
   triage: z
     .array(

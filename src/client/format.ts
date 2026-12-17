@@ -1,3 +1,7 @@
+import { MAX_MONTO_CENTAVOS } from '../domain/presupuesto';
+
+const MAX_INT_DIGITS = 11;
+
 /**
  * Formatea centavos de ARS al formato argentino: `$ 45.000` (centavos solo si != 0).
  */
@@ -59,12 +63,14 @@ export function parseMontoACentavos(raw: string): number | null {
 
   const num = Number(normalized);
   if (!Number.isFinite(num)) return null;
-  return Math.round(num * 100);
+  const centavos = Math.round(num * 100);
+  if (Math.abs(centavos) > MAX_MONTO_CENTAVOS) return null;
+  return centavos;
 }
 
 /**
  * Formatea un monto en vivo mientras el usuario tipea:
- * separador de miles `.` y decimales con `,` (máximo 2 decimales), estilo español AR.
+ * separador de miles `.` y decimales con `,` (máximo 11 dígitos enteros y 2 decimales), estilo español AR.
  */
 export function formatMontoInput(raw: string): string {
   const trimmed = raw.trim();
@@ -82,7 +88,7 @@ export function formatMontoInput(raw: string): string {
     return neg ? '-' : '';
   }
 
-  const normalizedInt = rawInt.replace(/^0+(?=\d)/, '') || '0';
+  const normalizedInt = (rawInt.replace(/^0+(?=\d)/, '') || '0').slice(0, MAX_INT_DIGITS);
   const formattedInt = normalizedInt.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
   const sign = neg ? '-' : '';
 

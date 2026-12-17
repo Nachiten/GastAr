@@ -3,8 +3,14 @@ import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { ESTADO_GASTO, TIPO_GASTO, gastos, periodos, tarjetas, type TipoGasto } from '../../db/schema';
-import { hoyArgentina } from '../../domain/presupuesto';
+import { hoyArgentina, MAX_MONTO_CENTAVOS } from '../../domain/presupuesto';
 import type { AppEnv } from '../types';
+
+const montoCentavosSchema = z
+  .number()
+  .int()
+  .min(-MAX_MONTO_CENTAVOS, 'Monto fuera de rango')
+  .max(MAX_MONTO_CENTAVOS, 'Monto fuera de rango');
 
 const fechaRegex = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const periodoRegex = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -43,7 +49,7 @@ function validarInvariantesTarjeta(data: {
 
 const crearGastoSchema = z.object({
   periodo: z.string().regex(periodoRegex),
-  precioCentavos: z.number().int(),
+  precioCentavos: montoCentavosSchema,
   dia: z.string().regex(fechaRegex).nullable().optional(),
   descripcion: z.string().trim().min(1).max(200),
   categoria: z.string().trim().max(80).optional().default(''),
@@ -59,7 +65,7 @@ const crearGastoSchema = z.object({
 
 const actualizarGastoSchema = z.object({
   periodo: z.string().regex(periodoRegex).optional(),
-  precioCentavos: z.number().int().optional(),
+  precioCentavos: montoCentavosSchema.optional(),
   dia: z.string().regex(fechaRegex).nullable().optional(),
   descripcion: z.string().trim().min(1).max(200).optional(),
   categoria: z.string().trim().max(80).optional(),
@@ -73,7 +79,7 @@ const actualizarGastoSchema = z.object({
 });
 
 const pagarGastoSchema = z.object({
-  precioCentavos: z.number().int().optional(),
+  precioCentavos: montoCentavosSchema.optional(),
   formaPago: z.string().trim().min(1).max(40).optional(),
   dia: z.string().regex(fechaRegex).optional(),
 });

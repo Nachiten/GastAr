@@ -16,7 +16,14 @@ import {
   suscripciones,
   tarjetas,
 } from '../../db/schema';
+import { MAX_MONTO_CENTAVOS } from '../../domain/presupuesto';
 import type { AppEnv } from '../types';
+
+const montoCentavosSchema = z
+  .number()
+  .int()
+  .min(-MAX_MONTO_CENTAVOS, 'Monto fuera de rango')
+  .max(MAX_MONTO_CENTAVOS, 'Monto fuera de rango');
 
 const categoriaSchema = z.object({
   nombre: z.string().trim().min(1).max(80),
@@ -36,7 +43,7 @@ const actualizarTarjetaSchema = z.object({
 const crearMaestroSchema = z
   .object({
     nombre: z.string().trim().min(1).max(120),
-    montoCentavos: z.number().int(),
+    montoCentavos: montoCentavosSchema,
     categoria: z.string().trim().max(80).optional().default(''),
     tipo: z.enum(TIPO_MAESTRO),
     frecuencia: z.enum(FRECUENCIA_MAESTRO),
@@ -62,7 +69,7 @@ const crearMaestroSchema = z
 
 const actualizarMaestroSchema = z.object({
   nombre: z.string().trim().min(1).max(120).optional(),
-  montoCentavos: z.number().int().optional(),
+  montoCentavos: montoCentavosSchema.optional(),
   categoria: z.string().trim().max(80).optional(),
   tipo: z.enum(TIPO_MAESTRO).optional(),
   frecuencia: z.enum(FRECUENCIA_MAESTRO).optional(),
@@ -75,7 +82,7 @@ const actualizarMaestroSchema = z.object({
 const crearSuscripcionSchema = z
   .object({
     nombre: z.string().trim().min(1).max(120),
-    montoCentavos: z.number().int(),
+    montoCentavos: montoCentavosSchema,
     moneda: z.enum(MONEDA_SUSCRIPCION),
     estado: z.enum(ESTADO_SUSCRIPCION).optional().default('activa'),
     frecuencia: z.enum(FRECUENCIA_SUSCRIPCION),
@@ -90,7 +97,7 @@ const crearSuscripcionSchema = z
 
 const actualizarSuscripcionSchema = z.object({
   nombre: z.string().trim().min(1).max(120).optional(),
-  montoCentavos: z.number().int().optional(),
+  montoCentavos: montoCentavosSchema.optional(),
   moneda: z.enum(MONEDA_SUSCRIPCION).optional(),
   estado: z.enum(ESTADO_SUSCRIPCION).optional(),
   frecuencia: z.enum(FRECUENCIA_SUSCRIPCION).optional(),

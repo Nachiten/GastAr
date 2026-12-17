@@ -8,6 +8,9 @@ import type {
 
 export const TZ_ARGENTINA = 'America/Argentina/Buenos_Aires';
 
+/** Tope máximo por monto: 99.999.999.999,99 (11 dígitos enteros, seguro respecto a MAX_SAFE_INTEGER). */
+export const MAX_MONTO_CENTAVOS = 9_999_999_999_999;
+
 export interface PeriodoInput {
   periodo: string; // YYYY-MM
   saldoInicialCentavos: number;
