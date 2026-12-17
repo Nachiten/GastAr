@@ -225,8 +225,10 @@ export function QuickAddModal({
       }}
     >
       <div
-        className={`w-full max-w-lg rounded-t-3xl bg-[#0d0d12] p-5 shadow-2xl sm:rounded-2xl ${
-          editingGasto ? 'neon-edit-glow border-2 border-sky-500/80' : 'border border-zinc-800'
+        className={`w-full max-w-lg rounded-t-3xl p-5 shadow-2xl sm:rounded-2xl ${
+          editingGasto
+            ? 'border-2 border-[#f59e0b]/35 bg-[#12100d]'
+            : 'border border-zinc-800 bg-[#0d0d12]'
         }`}
       >
         <div className="flex items-center justify-between">
@@ -235,7 +237,7 @@ export function QuickAddModal({
               {editingGasto ? 'Editar movimiento' : 'Carga rápida'}
             </h2>
             {editingGasto && (
-              <span className="rounded-full bg-sky-500/20 px-2 py-0.5 text-[11px] font-semibold text-sky-300">
+              <span className="rounded-full bg-[#f59e0b]/15 px-2 py-0.5 text-[11px] font-semibold text-[#fcd34d]">
                 Editando
               </span>
             )}

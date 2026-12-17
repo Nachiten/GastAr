@@ -102,7 +102,7 @@ export function TemplatesTab({
         onSubmit={saveTemplate}
         className={`space-y-3 rounded-2xl p-4 transition ${
           editId
-            ? 'neon-edit-glow border-2 border-sky-500 bg-sky-950/25'
+            ? 'border-2 border-[#f59e0b]/35 bg-[#f59e0b]/[0.06]'
             : 'border border-zinc-800/80 bg-[#0d0d12]'
         }`}
       >
@@ -111,7 +111,7 @@ export function TemplatesTab({
             {editId ? 'Editar template de carga rápida' : 'Nuevo template de carga rápida'}
           </h2>
           {editId && (
-            <span className="rounded-full bg-sky-500/20 px-2 py-0.5 text-[11px] font-semibold text-sky-300">
+            <span className="rounded-full bg-[#f59e0b]/15 px-2 py-0.5 text-[11px] font-semibold text-[#fcd34d]">
               Editando
             </span>
           )}
@@ -241,7 +241,7 @@ export function TemplatesTab({
               key={t.id}
               className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 transition ${
                 editId === t.id
-                  ? 'border-2 border-sky-500/80 bg-sky-500/10'
+                  ? 'border-2 border-[#f59e0b]/35 bg-[#f59e0b]/[0.06]'
                   : 'border border-zinc-800/80 bg-[#0d0d12]'
               }`}
             >
@@ -253,7 +253,7 @@ export function TemplatesTab({
                   </span>
                   <span className="text-sm font-medium text-zinc-200">{t.descripcion}</span>
                   {editId === t.id && (
-                    <span className="rounded-full bg-sky-500/20 px-2 py-0.5 text-[11px] font-semibold text-sky-300">
+                    <span className="rounded-full bg-[#f59e0b]/15 px-2 py-0.5 text-[11px] font-semibold text-[#fcd34d]">
                       Editando
                     </span>
                   )}
