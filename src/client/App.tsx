@@ -374,6 +374,7 @@ export function App() {
 
         {tab === 'config' && (
           <Config
+            periodos={periodos}
             periodoActual={dashData?.periodo ?? null}
             onRefreshDashboard={refreshCurrent}
             onPeriodoDeleted={() => {

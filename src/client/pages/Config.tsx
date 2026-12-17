@@ -13,6 +13,7 @@ import { CategoriasTab, type CategoriaRow } from './config/CategoriasTab';
 import { TemplatesTab, type TemplateRow } from './config/TemplatesTab';
 
 interface ConfigProps {
+  periodos: PeriodoRow[];
   periodoActual: PeriodoRow | null;
   onRefreshDashboard: () => void;
   onPeriodoDeleted: () => void;
@@ -21,6 +22,7 @@ interface ConfigProps {
 type ConfigTab = 'tarjetas' | 'categorias' | 'templates' | 'maestro' | 'suscripciones' | 'periodo';
 
 export function Config({
+  periodos,
   periodoActual,
   onRefreshDashboard,
   onPeriodoDeleted,
@@ -183,6 +185,7 @@ export function Config({
 
       {tab === 'periodo' && (
         <PeriodoExportTab
+          periodos={periodos}
           periodoActual={periodoActual}
           onRefreshDashboard={onRefreshDashboard}
           onPeriodoDeleted={onPeriodoDeleted}
