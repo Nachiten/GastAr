@@ -238,12 +238,12 @@ export function Dashboard({
         </div>
 
         <div className="rounded-2xl border border-zinc-800/80 bg-[#0d0d12] p-4">
-          <div className="flex items-center justify-between">
+          <div className="flex items-start justify-between gap-2">
             <p className="text-xs font-medium uppercase tracking-wider text-zinc-400">
               Saldo por cuarto restante
             </p>
-            <span className="rounded-full bg-purple-500/15 px-2 py-0.5 text-[11px] font-semibold text-purple-300">
-              {dashboard.cuartosRestantes} {dashboard.cuartosRestantes === 1 ? 'cuarto' : 'cuartos'}
+            <span className="shrink-0 whitespace-nowrap rounded-full bg-purple-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-purple-300">
+              {dashboard.cuartosRestantes}Q
             </span>
           </div>
           <p
