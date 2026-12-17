@@ -84,7 +84,7 @@ export function Config({
     { id: 'templates', label: 'Carga rápida', icon: Sparkles },
     { id: 'categorias', label: 'Categorías', icon: Tag },
     { id: 'tarjetas', label: 'Tarjetas', icon: CreditCard },
-    { id: 'periodo', label: 'Período y Export', icon: SlidersHorizontal },
+    { id: 'periodo', label: 'Períodos y Export', icon: SlidersHorizontal },
   ];
 
   return (
