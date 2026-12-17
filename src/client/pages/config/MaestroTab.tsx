@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
 import type { FrecuenciaMaestro, TipoMaestro } from '../../../db/schema';
 import type { ReglaMaestroInput } from '../../../domain/recurrencia';
 import { client, readJsonOrThrow } from '../../api';
@@ -8,12 +8,15 @@ import {
   DIAS_SEMANA_ES,
   formatArs,
   formatMontoInput,
+  formatPeriodoLabel,
   parseMontoACentavos,
 } from '../../format';
 
 interface MaestroTabProps {
   maestro: ReglaMaestroInput[];
+  periodoActual: string | null;
   onReload: () => Promise<void>;
+  onRefreshDashboard: () => void;
   onError: (msg: string | null) => void;
   onNotice: (msg: string) => void;
   onAskDelete: (opts: {
@@ -25,11 +28,14 @@ interface MaestroTabProps {
 
 export function MaestroTab({
   maestro,
+  periodoActual,
   onReload,
+  onRefreshDashboard,
   onError,
   onNotice,
   onAskDelete,
 }: MaestroTabProps) {
+  const [generating, setGenerating] = useState(false);
   const [editId, setEditId] = useState<number | null>(null);
   const [nombre, setNombre] = useState('');
   const [monto, setMonto] = useState('');
@@ -94,8 +100,54 @@ export function MaestroTab({
     }
   }
 
+  async function generarEnPeriodoActual() {
+    if (!periodoActual) return;
+    onError(null);
+    setGenerating(true);
+    try {
+      const res = await client.api.periodos[':periodo']['generar-pendientes'].$post({
+        param: { periodo: periodoActual },
+      });
+      const data = await readJsonOrThrow<{ generadosCount: number; omitidasCount: number }>(res);
+      onRefreshDashboard();
+      if (data.generadosCount === 0) {
+        onNotice(`Todas las reglas activas ya estaban generadas en ${formatPeriodoLabel(periodoActual)}`);
+      } else {
+        onNotice(
+          `Se generaron ${data.generadosCount} pendientes en ${formatPeriodoLabel(periodoActual)}`,
+        );
+      }
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'No se pudieron generar los pendientes');
+    } finally {
+      setGenerating(false);
+    }
+  }
+
+  const hayActivas = maestro.some((m) => m.activo);
+
   return (
     <div className="space-y-4">
+      {periodoActual && hayActivas && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-purple-500/30 bg-purple-500/5 px-4 py-3">
+          <div className="text-xs text-zinc-300">
+            <strong className="text-purple-200">Carga inicial o regla nueva:</strong> generá en{' '}
+            <strong>{formatPeriodoLabel(periodoActual)}</strong> los pendientes de las reglas que
+            todavía no estén en este mes (sin duplicar).
+          </div>
+          <button
+            type="button"
+            disabled={generating}
+            onClick={() => void generarEnPeriodoActual()}
+            className="neon-glow inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-purple-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-purple-500 disabled:opacity-50"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            {generating
+              ? 'Generando...'
+              : `Generar pendientes en ${formatPeriodoLabel(periodoActual)}`}
+          </button>
+        </div>
+      )}
       <form
         onSubmit={saveMaestro}
         className="space-y-3 rounded-2xl border border-zinc-800/80 bg-[#0d0d12] p-4"

@@ -486,4 +486,50 @@ export const periodosRoute = new Hono<AppEnv>()
       },
       201,
     );
+  })
+  .post('/:periodo/generar-pendientes', async (c) => {
+    const db = c.get('db');
+    const userEmail = c.get('userEmail');
+    const periodoParam = c.req.param('periodo');
+    if (!periodoRegex.test(periodoParam)) {
+      return c.json({ error: 'Período inválido' }, 400);
+    }
+
+    const periodoRow = await db
+      .select({ periodo: periodos.periodo })
+      .from(periodos)
+      .where(and(eq(periodos.userEmail, userEmail), eq(periodos.periodo, periodoParam)))
+      .get();
+    if (!periodoRow) {
+      return c.json({ error: 'Período no encontrado' }, 404);
+    }
+
+    const [reglasActivas, existentes] = await Promise.all([
+      db
+        .select()
+        .from(gastosFijosMaestro)
+        .where(and(eq(gastosFijosMaestro.userEmail, userEmail), eq(gastosFijosMaestro.activo, true))),
+      db
+        .select({ reglaOrigenId: gastos.reglaOrigenId })
+        .from(gastos)
+        .where(and(eq(gastos.userEmail, userEmail), eq(gastos.periodo, periodoParam))),
+    ]);
+
+    const yaGeneradas = new Set(
+      existentes.map((e) => e.reglaOrigenId).filter((id): id is number => id !== null),
+    );
+    const reglasFaltantes = reglasActivas.filter((r) => !yaGeneradas.has(r.id));
+    const generados = generarPendientesDelMes(periodoParam, reglasFaltantes);
+
+    if (generados.length > 0) {
+      const statements: BatchItem<'sqlite'>[] = generados.map((g) =>
+        db.insert(gastos).values({ userEmail, ...g }),
+      );
+      await db.batch(statements as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
+    }
+
+    return c.json({
+      generadosCount: generados.length,
+      omitidasCount: reglasActivas.length - reglasFaltantes.length,
+    });
   });

@@ -125,7 +125,9 @@ export function Config({
       {tab === 'maestro' && (
         <MaestroTab
           maestro={maestro}
+          periodoActual={periodoActual?.periodo ?? null}
           onReload={loadAll}
+          onRefreshDashboard={onRefreshDashboard}
           onError={setError}
           onNotice={flashNotice}
           onAskDelete={setConfirmDelete}

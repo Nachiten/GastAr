@@ -703,5 +703,59 @@ describe('API Hono + D1 (integración)', () => {
       expect(paid.formaPago).toBe('Santander');
       expect(paid.dia).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     });
+
+    it('POST /api/periodos/:periodo/generar-pendientes genera reglas faltantes sin duplicar', async () => {
+      await req('/api/periodos', {
+        method: 'POST',
+        body: { periodo: '2026-12', saldoInicialCentavos: 0, sueldoCentavos: 500_000_00 },
+      });
+
+      await req('/api/config/maestro', {
+        method: 'POST',
+        body: {
+          nombre: 'Alquiler',
+          montoCentavos: 400_000_00,
+          tipo: 'fijo',
+          frecuencia: 'mensual',
+          diaMes: 5,
+        },
+      });
+      await req('/api/config/maestro', {
+        method: 'POST',
+        body: {
+          nombre: 'Pausado',
+          montoCentavos: 10_000_00,
+          tipo: 'fijo',
+          frecuencia: 'mensual',
+          diaMes: 10,
+          activo: false,
+        },
+      });
+
+      // Primera ejecución -> genera Alquiler (1)
+      const first = await req('/api/periodos/2026-12/generar-pendientes', { method: 'POST' });
+      expect(first.status).toBe(200);
+      expect(await first.json()).toEqual({ generadosCount: 1, omitidasCount: 0 });
+
+      // Segunda ejecución -> idempotente, no duplica
+      const second = await req('/api/periodos/2026-12/generar-pendientes', { method: 'POST' });
+      expect(second.status).toBe(200);
+      expect(await second.json()).toEqual({ generadosCount: 0, omitidasCount: 1 });
+
+      // Agregar nueva regla y volver a generar -> solo genera la nueva
+      await req('/api/config/maestro', {
+        method: 'POST',
+        body: {
+          nombre: 'Luz',
+          montoCentavos: 35_000_00,
+          tipo: 'servicio',
+          frecuencia: 'mensual',
+          diaMes: 15,
+        },
+      });
+      const third = await req('/api/periodos/2026-12/generar-pendientes', { method: 'POST' });
+      expect(third.status).toBe(200);
+      expect(await third.json()).toEqual({ generadosCount: 1, omitidasCount: 1 });
+    });
   });
 });
