@@ -1,0 +1,10 @@
+# Copiar a .dev.vars para desarrollo local (NUNCA commitear .dev.vars)
+# Email usado para bypass local (solo funciona en localhost/127.0.0.1 cuando CF_ACCESS_AUD no está configurado)
+DEV_USER_EMAIL=nacho@example.com
+
+# Lista de emails habilitados separada por comas (en producción usar `wrangler secret put ALLOWED_EMAILS`)
+ALLOWED_EMAILS=nacho@example.com
+
+# En producción configurar Cloudflare Access (dejar vacío en local para usar DEV_USER_EMAIL)
+# CF_ACCESS_TEAM_DOMAIN=mi-equipo.cloudflareaccess.com
+# CF_ACCESS_AUD=tu-aud-tag-de-cloudflare-access

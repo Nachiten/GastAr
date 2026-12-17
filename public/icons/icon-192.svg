@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 192 192">
+  <rect width="192" height="192" rx="40" fill="#09090b"/>
+  <rect x="10" y="10" width="172" height="172" rx="32" fill="none" stroke="#a855f7" stroke-width="4" stroke-opacity="0.7"/>
+  <text x="96" y="122" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="88" font-weight="700" fill="#a855f7">G</text>
+</svg>
