@@ -98,11 +98,22 @@ export function SuscripcionesTab({
     <div className="space-y-4">
       <form
         onSubmit={saveSuscripcion}
-        className="space-y-3 rounded-2xl border border-zinc-800/80 bg-[#0d0d12] p-4"
+        className={`space-y-3 rounded-2xl p-4 transition ${
+          editId
+            ? 'neon-glow border-2 border-purple-500 bg-purple-950/20'
+            : 'border border-zinc-800/80 bg-[#0d0d12]'
+        }`}
       >
-        <h2 className="text-sm font-semibold text-zinc-100">
-          {editId ? 'Editar suscripción' : 'Nueva suscripción (solo widget informativo)'}
-        </h2>
+        <div className="flex items-center gap-2">
+          <h2 className="text-sm font-semibold text-zinc-100">
+            {editId ? 'Editar suscripción' : 'Nueva suscripción (solo widget informativo)'}
+          </h2>
+          {editId && (
+            <span className="rounded-full bg-purple-500/20 px-2 py-0.5 text-[11px] font-semibold text-purple-300">
+              Editando
+            </span>
+          )}
+        </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
           <div className="sm:col-span-2">
             <label className="mb-1 block text-xs text-zinc-400">Nombre</label>
@@ -222,7 +233,11 @@ export function SuscripcionesTab({
           suscripciones.map((s) => (
             <div
               key={s.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-zinc-800/80 bg-[#0d0d12] px-4 py-3"
+              className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 transition ${
+                editId === s.id
+                  ? 'border-2 border-purple-500/80 bg-purple-500/10'
+                  : 'border border-zinc-800/80 bg-[#0d0d12]'
+              }`}
             >
               <div>
                 <div className="flex items-center gap-2">
@@ -233,6 +248,11 @@ export function SuscripcionesTab({
                   >
                     {s.nombre}
                   </span>
+                  {editId === s.id && (
+                    <span className="rounded-full bg-purple-500/25 px-2 py-0.5 text-[11px] font-semibold text-purple-200">
+                      Editando
+                    </span>
+                  )}
                   <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-[11px] text-zinc-300">
                     {s.frecuencia}
                   </span>

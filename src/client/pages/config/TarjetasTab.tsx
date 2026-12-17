@@ -75,11 +75,22 @@ export function TarjetasTab({
     <div className="space-y-4">
       <form
         onSubmit={saveTarjeta}
-        className="rounded-2xl border border-zinc-800/80 bg-[#0d0d12] p-4"
+        className={`rounded-2xl p-4 transition ${
+          editId
+            ? 'neon-glow border-2 border-purple-500 bg-purple-950/20'
+            : 'border border-zinc-800/80 bg-[#0d0d12]'
+        }`}
       >
-        <h2 className="text-sm font-semibold text-zinc-100">
-          {editId ? 'Editar tarjeta' : 'Nueva tarjeta'}
-        </h2>
+        <div className="flex items-center gap-2">
+          <h2 className="text-sm font-semibold text-zinc-100">
+            {editId ? 'Editar tarjeta' : 'Nueva tarjeta'}
+          </h2>
+          {editId && (
+            <span className="rounded-full bg-purple-500/20 px-2 py-0.5 text-[11px] font-semibold text-purple-300">
+              Editando
+            </span>
+          )}
+        </div>
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <div className="min-w-[200px] flex-1">
             <label className="mb-1 block text-xs text-zinc-400">Nombre de la tarjeta</label>
@@ -132,7 +143,11 @@ export function TarjetasTab({
           tarjetas.map((t) => (
             <div
               key={t.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-zinc-800/80 bg-[#0d0d12] px-4 py-3"
+              className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 transition ${
+                editId === t.id
+                  ? 'border-2 border-purple-500/80 bg-purple-500/10'
+                  : 'border border-zinc-800/80 bg-[#0d0d12]'
+              }`}
             >
               <div className="flex items-center gap-2.5">
                 <span
@@ -142,6 +157,11 @@ export function TarjetasTab({
                 >
                   {t.nombre}
                 </span>
+                {editId === t.id && (
+                  <span className="rounded-full bg-purple-500/25 px-2 py-0.5 text-[11px] font-semibold text-purple-200">
+                    Editando
+                  </span>
+                )}
                 {t.esTercero && (
                   <span className="rounded-full bg-purple-500/15 px-2 py-0.5 text-[11px] text-purple-300">
                     Tercero

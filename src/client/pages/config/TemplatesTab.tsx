@@ -100,11 +100,22 @@ export function TemplatesTab({
     <div className="space-y-4">
       <form
         onSubmit={saveTemplate}
-        className="space-y-3 rounded-2xl border border-zinc-800/80 bg-[#0d0d12] p-4"
+        className={`space-y-3 rounded-2xl p-4 transition ${
+          editId
+            ? 'neon-glow border-2 border-purple-500 bg-purple-950/20'
+            : 'border border-zinc-800/80 bg-[#0d0d12]'
+        }`}
       >
-        <h2 className="text-sm font-semibold text-zinc-100">
-          {editId ? 'Editar template de carga rápida' : 'Nuevo template de carga rápida'}
-        </h2>
+        <div className="flex items-center gap-2">
+          <h2 className="text-sm font-semibold text-zinc-100">
+            {editId ? 'Editar template de carga rápida' : 'Nuevo template de carga rápida'}
+          </h2>
+          {editId && (
+            <span className="rounded-full bg-purple-500/20 px-2 py-0.5 text-[11px] font-semibold text-purple-300">
+              Editando
+            </span>
+          )}
+        </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div>
@@ -228,7 +239,11 @@ export function TemplatesTab({
           templates.map((t) => (
             <div
               key={t.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-zinc-800/80 bg-[#0d0d12] px-4 py-3"
+              className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 transition ${
+                editId === t.id
+                  ? 'border-2 border-purple-500/80 bg-purple-500/10'
+                  : 'border border-zinc-800/80 bg-[#0d0d12]'
+              }`}
             >
               <div>
                 <div className="flex items-center gap-2">
@@ -237,6 +252,11 @@ export function TemplatesTab({
                     {t.label}
                   </span>
                   <span className="text-sm font-medium text-zinc-200">{t.descripcion}</span>
+                  {editId === t.id && (
+                    <span className="rounded-full bg-purple-500/25 px-2 py-0.5 text-[11px] font-semibold text-purple-200">
+                      Editando
+                    </span>
+                  )}
                   {t.esNegativo && (
                     <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-[11px] text-purple-300">
                       negativo (-)
