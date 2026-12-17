@@ -6,6 +6,7 @@ import {
   centavosAInput,
   formatArs,
   formatFechaCorta,
+  formatMontoInput,
   formatPeriodoLabel,
   formatUsd,
   parseMontoACentavos,
@@ -183,7 +184,7 @@ export function NewMonthModal({
                       type="text"
                       inputMode="decimal"
                       value={saldoInicial}
-                      onChange={(e) => setSaldoInicial(e.target.value)}
+                      onChange={(e) => setSaldoInicial(formatMontoInput(e.target.value))}
                       className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
                     />
                   </div>
@@ -193,7 +194,7 @@ export function NewMonthModal({
                       type="text"
                       inputMode="decimal"
                       value={sueldo}
-                      onChange={(e) => setSueldo(e.target.value)}
+                      onChange={(e) => setSueldo(formatMontoInput(e.target.value))}
                       className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
                     />
                   </div>
@@ -203,7 +204,7 @@ export function NewMonthModal({
                       type="text"
                       inputMode="decimal"
                       value={presupuestoSemanal}
-                      onChange={(e) => setPresupuestoSemanal(e.target.value)}
+                      onChange={(e) => setPresupuestoSemanal(formatMontoInput(e.target.value))}
                       className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
                     />
                   </div>

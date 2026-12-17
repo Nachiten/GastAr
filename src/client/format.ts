@@ -62,10 +62,38 @@ export function parseMontoACentavos(raw: string): number | null {
   return Math.round(num * 100);
 }
 
-/** Convierte centavos a string editable limpio para inputs (ej. 4500000 -> "45000", 1250 -> "12,5"). */
+/**
+ * Formatea un monto en vivo mientras el usuario tipea:
+ * separador de miles `.` y decimales con `,` (máximo 2 decimales), estilo español AR.
+ */
+export function formatMontoInput(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+
+  const neg = trimmed.startsWith('-');
+  const withoutSign = neg ? trimmed.slice(1) : trimmed;
+  const commaIdx = withoutSign.indexOf(',');
+
+  const rawInt = (commaIdx === -1 ? withoutSign : withoutSign.slice(0, commaIdx)).replace(/\D/g, '');
+  const rawDec =
+    commaIdx === -1 ? '' : withoutSign.slice(commaIdx + 1).replace(/\D/g, '').slice(0, 2);
+
+  if (!rawInt && commaIdx === -1) {
+    return neg ? '-' : '';
+  }
+
+  const normalizedInt = rawInt.replace(/^0+(?=\d)/, '') || '0';
+  const formattedInt = normalizedInt.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const sign = neg ? '-' : '';
+
+  return commaIdx === -1 ? `${sign}${formattedInt}` : `${sign}${formattedInt},${rawDec}`;
+}
+
+/** Convierte centavos a string editable con separador de miles `.` y `,` decimal (ej. 4500000 -> "45.000"). */
 export function centavosAInput(centavos: number): string {
   const valor = centavos / 100;
-  return centavos % 100 === 0 ? String(valor) : String(valor).replace('.', ',');
+  const base = centavos % 100 === 0 ? String(valor) : valor.toFixed(2).replace('.', ',');
+  return formatMontoInput(base);
 }
 
 const MESES_ES = [

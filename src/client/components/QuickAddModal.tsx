@@ -3,7 +3,12 @@ import { CreditCard, Sparkles, X } from 'lucide-react';
 import type { EstadoGasto, TipoGasto } from '../../db/schema';
 import type { GastoInput, TarjetaInput } from '../../domain/presupuesto';
 import { client, readJsonOrThrow } from '../api';
-import { centavosAInput, FORMAS_PAGO_SUGERIDAS, parseMontoACentavos } from '../format';
+import {
+  centavosAInput,
+  formatMontoInput,
+  FORMAS_PAGO_SUGERIDAS,
+  parseMontoACentavos,
+} from '../format';
 
 interface QuickAddModalProps {
   open: boolean;
@@ -243,7 +248,7 @@ export function QuickAddModal({
                 inputMode="decimal"
                 placeholder="0"
                 value={monto}
-                onChange={(e) => setMonto(e.target.value)}
+                onChange={(e) => setMonto(formatMontoInput(e.target.value))}
                 className="w-full rounded-xl border border-zinc-800 bg-[#09090b] py-3 pl-13 pr-4 text-2xl font-bold tracking-tight text-zinc-100 placeholder:text-zinc-600 focus:border-purple-500 focus:outline-none"
               />
             </div>

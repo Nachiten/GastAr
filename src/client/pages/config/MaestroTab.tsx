@@ -7,6 +7,7 @@ import {
   centavosAInput,
   DIAS_SEMANA_ES,
   formatArs,
+  formatMontoInput,
   parseMontoACentavos,
 } from '../../format';
 
@@ -115,7 +116,7 @@ export function MaestroTab({
             inputMode="decimal"
             placeholder="Monto base ARS"
             value={monto}
-            onChange={(e) => setMonto(e.target.value)}
+            onChange={(e) => setMonto(formatMontoInput(e.target.value))}
             className="rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
           />
           <input

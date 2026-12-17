@@ -6,6 +6,7 @@ import {
   centavosAInput,
   formatArs,
   formatFechaCorta,
+  formatMontoInput,
   FORMAS_PAGO_SUGERIDAS,
   formatUsd,
   parseMontoACentavos,
@@ -308,7 +309,7 @@ export function Pendientes({
                       inputMode="decimal"
                       autoFocus
                       value={payMonto}
-                      onChange={(e) => setPayMonto(e.target.value)}
+                      onChange={(e) => setPayMonto(formatMontoInput(e.target.value))}
                       placeholder="Monto real"
                       className="w-36 rounded-xl border border-purple-500/60 bg-[#09090b] px-3 py-1.5 text-sm text-zinc-100 focus:outline-none"
                     />

@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Download, Trash2 } from 'lucide-react';
 import { client, readJsonOrThrow } from '../../api';
-import { centavosAInput, formatPeriodoLabel, parseMontoACentavos } from '../../format';
+import {
+  centavosAInput,
+  formatMontoInput,
+  formatPeriodoLabel,
+  parseMontoACentavos,
+} from '../../format';
 import type { PeriodoRow } from '../Dashboard';
 
 interface PeriodoExportTabProps {
@@ -112,7 +117,7 @@ export function PeriodoExportTab({
                 type="text"
                 inputMode="decimal"
                 value={saldoInicial}
-                onChange={(e) => setSaldoInicial(e.target.value)}
+                onChange={(e) => setSaldoInicial(formatMontoInput(e.target.value))}
                 className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
               />
             </div>
@@ -122,7 +127,7 @@ export function PeriodoExportTab({
                 type="text"
                 inputMode="decimal"
                 value={sueldo}
-                onChange={(e) => setSueldo(e.target.value)}
+                onChange={(e) => setSueldo(formatMontoInput(e.target.value))}
                 className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
               />
             </div>
@@ -134,7 +139,7 @@ export function PeriodoExportTab({
                 type="text"
                 inputMode="decimal"
                 value={presupuesto}
-                onChange={(e) => setPresupuesto(e.target.value)}
+                onChange={(e) => setPresupuesto(formatMontoInput(e.target.value))}
                 className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
               />
             </div>

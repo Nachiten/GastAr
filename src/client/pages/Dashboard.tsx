@@ -23,6 +23,7 @@ import {
   centavosAInput,
   formatArs,
   formatFechaCorta,
+  formatMontoInput,
   formatPeriodoLabel,
   formatUsd,
   parseMontoACentavos,
@@ -408,7 +409,7 @@ export function Dashboard({
                         inputMode="decimal"
                         autoFocus
                         value={editingMonto}
-                        onChange={(e) => setEditingMonto(e.target.value)}
+                        onChange={(e) => setEditingMonto(formatMontoInput(e.target.value))}
                         className="w-32 rounded-lg border border-purple-500 bg-[#0d0d12] px-2.5 py-1 text-right text-sm text-zinc-100 focus:outline-none"
                       />
                       <button
@@ -479,7 +480,7 @@ export function Dashboard({
                 inputMode="decimal"
                 placeholder="Saldo ARS"
                 value={nuevoMonto}
-                onChange={(e) => setNuevoMonto(e.target.value)}
+                onChange={(e) => setNuevoMonto(formatMontoInput(e.target.value))}
                 className="w-32 rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-1.5 text-right text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-purple-500 focus:outline-none"
               />
               <button

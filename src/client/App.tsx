@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Clock, LayoutDashboard, Plus, Settings, Sparkles } from 'lucide-react';
 import type { DashboardCalculado, GastoInput, TarjetaInput } from '../domain/presupuesto';
 import { client, readJsonOrThrow } from './api';
-import { parseMontoACentavos } from './format';
+import { formatMontoInput, parseMontoACentavos } from './format';
 import { Dashboard, type PeriodoRow, type SaldoRealRow } from './pages/Dashboard';
 import { Pendientes } from './pages/Pendientes';
 import { Config } from './pages/Config';
@@ -215,7 +215,7 @@ export function App() {
                 inputMode="decimal"
                 placeholder="0"
                 value={firstSaldo}
-                onChange={(e) => setFirstSaldo(e.target.value)}
+                onChange={(e) => setFirstSaldo(formatMontoInput(e.target.value))}
                 className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3.5 py-2.5 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
               />
             </div>
@@ -230,7 +230,7 @@ export function App() {
                 autoFocus
                 placeholder="Ej. 1.500.000"
                 value={firstSueldo}
-                onChange={(e) => setFirstSueldo(e.target.value)}
+                onChange={(e) => setFirstSueldo(formatMontoInput(e.target.value))}
                 className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3.5 py-2.5 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
               />
             </div>

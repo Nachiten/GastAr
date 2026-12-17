@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { formatArs, formatUsd, parseMontoACentavos } from '../../src/client/format';
+import {
+  centavosAInput,
+  formatArs,
+  formatMontoInput,
+  formatUsd,
+  parseMontoACentavos,
+} from '../../src/client/format';
 
 describe('formateo y parseo de montos (es-AR)', () => {
   it('formatea ARS con separador de miles por punto y centavos solo si != 0', () => {
@@ -25,5 +31,22 @@ describe('formateo y parseo de montos (es-AR)', () => {
     expect(parseMontoACentavos('-10.500,25')).toBe(-10_500_25);
     expect(parseMontoACentavos('')).toBeNull();
     expect(parseMontoACentavos('abc')).toBeNull();
+  });
+
+  it('formatea montos en vivo estilo español (. miles, , decimales)', () => {
+    expect(formatMontoInput('')).toBe('');
+    expect(formatMontoInput('-')).toBe('-');
+    expect(formatMontoInput('4500')).toBe('4.500');
+    expect(formatMontoInput('45000')).toBe('45.000');
+    expect(formatMontoInput('45.0000')).toBe('450.000');
+    expect(formatMontoInput('1200000')).toBe('1.200.000');
+    expect(formatMontoInput('-10000')).toBe('-10.000');
+    expect(formatMontoInput('45000,')).toBe('45.000,');
+    expect(formatMontoInput('45000,5')).toBe('45.000,5');
+    expect(formatMontoInput('45000,509')).toBe('45.000,50');
+    expect(formatMontoInput(',5')).toBe('0,5');
+    expect(centavosAInput(45_000_00)).toBe('45.000');
+    expect(centavosAInput(45_000_50)).toBe('45.000,50');
+    expect(centavosAInput(-10_000_00)).toBe('-10.000');
   });
 });

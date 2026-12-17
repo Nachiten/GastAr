@@ -6,7 +6,13 @@ import type {
   MonedaSuscripcion,
 } from '../../../db/schema';
 import { client, readJsonOrThrow } from '../../api';
-import { centavosAInput, formatArs, formatUsd, parseMontoACentavos } from '../../format';
+import {
+  centavosAInput,
+  formatArs,
+  formatMontoInput,
+  formatUsd,
+  parseMontoACentavos,
+} from '../../format';
 
 export interface SuscripcionRow {
   id: number;
@@ -110,7 +116,7 @@ export function SuscripcionesTab({
             inputMode="decimal"
             placeholder="Monto"
             value={monto}
-            onChange={(e) => setMonto(e.target.value)}
+            onChange={(e) => setMonto(formatMontoInput(e.target.value))}
             className="rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
           />
           <select
