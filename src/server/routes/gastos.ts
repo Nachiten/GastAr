@@ -232,10 +232,12 @@ export const gastosRoute = new Hono<AppEnv>()
       }
     }
 
-    const updates =
-      body.estado === 'ejecutado' && body.esEstimado === undefined
-        ? { ...body, esEstimado: false }
-        : body;
+    const updates: Partial<typeof gastos.$inferInsert> = { ...body };
+    if (body.estado === 'ejecutado') {
+      if (body.esEstimado === undefined) updates.esEstimado = false;
+      const resultingDia = body.dia !== undefined ? body.dia : existente.dia;
+      if (resultingDia === null) updates.dia = hoyArgentina();
+    }
 
     const [actualizado] = await db
       .update(gastos)

@@ -7,6 +7,7 @@ import {
   formatArs,
   formatFechaCorta,
   formatPeriodoLabel,
+  formatUsd,
   parseMontoACentavos,
 } from '../format';
 
@@ -210,7 +211,10 @@ export function NewMonthModal({
                                 {p.descripcion}
                               </p>
                               <p className="text-xs text-zinc-500">
-                                {formatFechaCorta(p.dia)} · {formatArs(p.precioCentavos)}
+                                {formatFechaCorta(p.dia)} ·{' '}
+                                {p.tipo === 'tarjeta_usd'
+                                  ? formatUsd(p.precioCentavos)
+                                  : formatArs(p.precioCentavos)}
                               </p>
                             </div>
                             <div className="flex shrink-0 rounded-lg border border-zinc-800 p-0.5 text-xs">

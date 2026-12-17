@@ -544,5 +544,95 @@ describe('API Hono + D1 (integración)', () => {
       expect(csvText).toContain(',-10000.00,ARS,');
       expect(csvText).toContain('"\'=HYPERLINK(""bad"")"');
     });
+
+    it('marca en lote solo tarjetas pendientes de la tarjeta y usuario indicados', async () => {
+      const envA = envFor('nacho@test.com');
+      const envB = envFor('ary@test.com');
+      await req('/api/periodos', {
+        method: 'POST',
+        env: envA,
+        body: { periodo: '2026-12', saldoInicialCentavos: 0, sueldoCentavos: 500_000_00 },
+      });
+      await req('/api/periodos', {
+        method: 'POST',
+        env: envB,
+        body: { periodo: '2026-12', saldoInicialCentavos: 0, sueldoCentavos: 500_000_00 },
+      });
+
+      const t1 = ((await (await req('/api/config/tarjetas', { method: 'POST', env: envA, body: { nombre: 'Visa A' } })).json()) as { tarjeta: { id: number } }).tarjeta;
+      const t2 = ((await (await req('/api/config/tarjetas', { method: 'POST', env: envA, body: { nombre: 'Amex A' } })).json()) as { tarjeta: { id: number } }).tarjeta;
+      const tB = ((await (await req('/api/config/tarjetas', { method: 'POST', env: envB, body: { nombre: 'Visa B' } })).json()) as { tarjeta: { id: number } }).tarjeta;
+
+      await req('/api/gastos', {
+        method: 'POST',
+        env: envA,
+        body: { periodo: '2026-12', precioCentavos: 10_000_00, descripcion: 'Consumo Visa A', tipo: 'tarjeta', tarjetaId: t1.id, estado: 'pendiente' },
+      });
+      await req('/api/gastos', {
+        method: 'POST',
+        env: envA,
+        body: { periodo: '2026-12', precioCentavos: 20_000_00, descripcion: 'Consumo Amex A', tipo: 'tarjeta', tarjetaId: t2.id, estado: 'pendiente' },
+      });
+      await req('/api/gastos', {
+        method: 'POST',
+        env: envB,
+        body: { periodo: '2026-12', precioCentavos: 30_000_00, descripcion: 'Consumo Visa B', tipo: 'tarjeta', tarjetaId: tB.id, estado: 'pendiente' },
+      });
+
+      const batchRes = await req('/api/gastos/pagar-tarjetas-lote', {
+        method: 'POST',
+        env: envA,
+        body: { periodo: '2026-12', tarjetaId: t1.id, formaPago: 'Santander' },
+      });
+      expect(batchRes.status).toBe(200);
+      expect(await batchRes.json()).toEqual({ actualizadosCount: 1 });
+
+      const pendA = (await (await req('/api/gastos?periodo=2026-12&estado=pendiente', { env: envA })).json()) as { gastos: Array<{ descripcion: string }> };
+      expect(pendA.gastos.map((g) => g.descripcion)).toEqual(['Consumo Amex A']);
+
+      const pendB = (await (await req('/api/gastos?periodo=2026-12&estado=pendiente', { env: envB })).json()) as { gastos: Array<{ descripcion: string }> };
+      expect(pendB.gastos.map((g) => g.descripcion)).toEqual(['Consumo Visa B']);
+    });
+
+    it('rechaza en triage de iniciar-siguiente un gasto ya ejecutado o de otro usuario con 400', async () => {
+      const envA = envFor('nacho@test.com');
+      const envB = envFor('ary@test.com');
+      await req('/api/periodos', {
+        method: 'POST',
+        env: envA,
+        body: { periodo: '2026-12', saldoInicialCentavos: 0, sueldoCentavos: 500_000_00 },
+      });
+      await req('/api/periodos', {
+        method: 'POST',
+        env: envB,
+        body: { periodo: '2026-12', saldoInicialCentavos: 0, sueldoCentavos: 500_000_00 },
+      });
+
+      const execA = ((await (await req('/api/gastos', {
+        method: 'POST',
+        env: envA,
+        body: { periodo: '2026-12', precioCentavos: 5_000_00, descripcion: 'Ya pagado', tipo: 'variable', estado: 'ejecutado' },
+      })).json()) as { gasto: { id: number } }).gasto;
+
+      const pendB = ((await (await req('/api/gastos', {
+        method: 'POST',
+        env: envB,
+        body: { periodo: '2026-12', precioCentavos: 5_000_00, descripcion: 'Ajeno', tipo: 'unico', estado: 'pendiente' },
+      })).json()) as { gasto: { id: number } }).gasto;
+
+      const badExec = await req('/api/periodos/2026-12/iniciar-siguiente', {
+        method: 'POST',
+        env: envA,
+        body: { saldoInicialCentavos: 0, sueldoCentavos: 500_000_00, triage: [{ gastoId: execA.id, accion: 'descartar' }] },
+      });
+      expect(badExec.status).toBe(400);
+
+      const badForeign = await req('/api/periodos/2026-12/iniciar-siguiente', {
+        method: 'POST',
+        env: envA,
+        body: { saldoInicialCentavos: 0, sueldoCentavos: 500_000_00, triage: [{ gastoId: pendB.id, accion: 'descartar' }] },
+      });
+      expect(badForeign.status).toBe(400);
+    });
   });
 });

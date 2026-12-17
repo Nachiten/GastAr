@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Clock, LayoutDashboard, Plus, Settings, Sparkles } from 'lucide-react';
 import type { DashboardCalculado, GastoInput, TarjetaInput } from '../domain/presupuesto';
 import { client, readJsonOrThrow } from './api';
@@ -31,7 +31,19 @@ export function App() {
   const [periodos, setPeriodos] = useState<PeriodoRow[]>([]);
   const [periodoSeleccionado, setPeriodoSeleccionado] = useState<string>('');
   const [dashData, setDashData] = useState<DashboardPayload | null>(null);
-  const [allPendientes, setAllPendientes] = useState<GastoInput[]>([]);
+
+  const allPendientes = useMemo(() => {
+    if (!dashData) return [];
+    const usdPendientes = dashData.dashboard.bloques.gastosUsdTarjeta.porTarjeta
+      .flatMap((t) => t.gastos)
+      .filter((g) => g.estado === 'pendiente');
+    return [...dashData.dashboard.bloques.pendientes.gastos, ...usdPendientes].sort((a, b) => {
+      if (a.dia === null && b.dia === null) return b.id - a.id;
+      if (a.dia === null) return 1;
+      if (b.dia === null) return -1;
+      return a.dia.localeCompare(b.dia) || b.id - a.id;
+    });
+  }, [dashData]);
 
   // Modales
   const [quickAddOpen, setQuickAddOpen] = useState(false);
@@ -62,7 +74,6 @@ export function App() {
     if (data.periodos.length === 0) {
       setPeriodoSeleccionado('');
       setDashData(null);
-      setAllPendientes([]);
       return;
     }
 
@@ -78,16 +89,9 @@ export function App() {
   const loadDashboard = useCallback(async (periodo: string) => {
     if (!periodo) return;
     setError(null);
-    const [dRes, pRes] = await Promise.all([
-      client.api.periodos[':periodo'].dashboard.$get({ param: { periodo } }),
-      client.api.gastos.$get({ query: { periodo, estado: 'pendiente' } }),
-    ]);
-    const [dJson, pJson] = await Promise.all([
-      readJsonOrThrow<DashboardPayload>(dRes),
-      readJsonOrThrow<{ gastos: GastoInput[] }>(pRes),
-    ]);
+    const dRes = await client.api.periodos[':periodo'].dashboard.$get({ param: { periodo } });
+    const dJson = await readJsonOrThrow<DashboardPayload>(dRes);
     setDashData(dJson);
-    setAllPendientes(pJson.gastos);
   }, []);
 
   useEffect(() => {

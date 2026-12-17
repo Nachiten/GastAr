@@ -11,8 +11,18 @@ export async function readJsonOrThrow<T>(res: {
   if (!res.ok) {
     let msg = `Error ${res.status}`;
     try {
-      const data = (await res.json()) as { error?: string };
-      if (data?.error) msg = data.error;
+      const data = (await res.json()) as {
+        error?: string | { issues?: Array<{ message?: string }> };
+      };
+      if (typeof data?.error === 'string' && data.error) {
+        msg = data.error;
+      } else if (
+        data?.error &&
+        typeof data.error === 'object' &&
+        typeof data.error.issues?.[0]?.message === 'string'
+      ) {
+        msg = data.error.issues[0].message;
+      }
     } catch {
       // ignorar si no es JSON
     }
