@@ -634,5 +634,74 @@ describe('API Hono + D1 (integración)', () => {
       });
       expect(badForeign.status).toBe(400);
     });
+
+    it('POST /api/gastos/:id/pagar paga servicio estimado sin fecha, bloquea a otro usuario y POST ejecutado autocompleta fecha', async () => {
+      const envA = envFor('nacho@test.com');
+      const envB = envFor('ary@test.com');
+      await req('/api/periodos', {
+        method: 'POST',
+        env: envA,
+        body: { periodo: '2026-12', saldoInicialCentavos: 0, sueldoCentavos: 500_000_00 },
+      });
+
+      // POST ejecutado con dia: null y esEstimado: true -> autocompleta dia y limpia esEstimado
+      const execRes = await req('/api/gastos', {
+        method: 'POST',
+        env: envA,
+        body: {
+          periodo: '2026-12',
+          precioCentavos: 4_500_00,
+          dia: null,
+          descripcion: 'Café',
+          tipo: 'variable',
+          estado: 'ejecutado',
+          esEstimado: true,
+        },
+      });
+      expect(execRes.status).toBe(201);
+      const { gasto: execGasto } = (await execRes.json()) as {
+        gasto: { dia: string | null; esEstimado: boolean };
+      };
+      expect(execGasto.dia).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(execGasto.esEstimado).toBe(false);
+
+      // Servicio pendiente sin fecha -> pagar con nuevo monto y verificar aislamiento
+      const pendRes = await req('/api/gastos', {
+        method: 'POST',
+        env: envA,
+        body: {
+          periodo: '2026-12',
+          precioCentavos: 20_000_00,
+          dia: null,
+          descripcion: 'Gas estimado',
+          tipo: 'servicio',
+          estado: 'pendiente',
+          esEstimado: true,
+        },
+      });
+      const { gasto: pend } = (await pendRes.json()) as { gasto: { id: number } };
+
+      const crossPay = await req(`/api/gastos/${pend.id}/pagar`, {
+        method: 'POST',
+        env: envB,
+        body: {},
+      });
+      expect(crossPay.status).toBe(404);
+
+      const payRes = await req(`/api/gastos/${pend.id}/pagar`, {
+        method: 'POST',
+        env: envA,
+        body: { precioCentavos: 24_500_00, formaPago: 'Santander' },
+      });
+      expect(payRes.status).toBe(200);
+      const { gasto: paid } = (await payRes.json()) as {
+        gasto: { estado: string; esEstimado: boolean; precioCentavos: number; formaPago: string; dia: string | null };
+      };
+      expect(paid.estado).toBe('ejecutado');
+      expect(paid.esEstimado).toBe(false);
+      expect(paid.precioCentavos).toBe(24_500_00);
+      expect(paid.formaPago).toBe('Santander');
+      expect(paid.dia).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    });
   });
 });

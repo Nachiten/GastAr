@@ -147,8 +147,8 @@ export const gastosRoute = new Hono<AppEnv>()
       }
     }
 
-    const diaFinal =
-      body.dia !== undefined ? body.dia : body.estado === 'ejecutado' ? hoyArgentina() : null;
+    const diaFinal = body.dia ?? (body.estado === 'ejecutado' ? hoyArgentina() : null);
+    const esEstimadoFinal = body.estado === 'ejecutado' ? false : body.esEstimado;
 
     const [creado] = await db
       .insert(gastos)
@@ -163,7 +163,7 @@ export const gastosRoute = new Hono<AppEnv>()
         tipo: body.tipo,
         tarjetaId: body.tarjetaId,
         estado: body.estado,
-        esEstimado: body.esEstimado,
+        esEstimado: esEstimadoFinal,
         cuotaActual: body.cuotaActual,
         cuotaTotal: body.cuotaTotal,
         reglaOrigenId: body.reglaOrigenId,

@@ -49,6 +49,7 @@ export function NewMonthModal({
 
   useEffect(() => {
     if (!open) return;
+    setPreview(null);
     setLoading(true);
     setError(null);
     client.api.periodos[':periodo']['preview-siguiente']
@@ -137,6 +138,23 @@ export function NewMonthModal({
         </div>
 
         {loading && <p className="py-8 text-center text-sm text-zinc-400">Preparando cierre...</p>}
+
+        {!loading && !preview && error && (
+          <div className="mt-4 space-y-4">
+            <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-400">
+              {error}
+            </p>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-xl border border-zinc-800 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-900"
+              >
+                Cerrar
+              </button>
+            </div>
+          </div>
+        )}
 
         {!loading && preview && (
           <form onSubmit={handleSubmit} className="mt-4 space-y-4">
