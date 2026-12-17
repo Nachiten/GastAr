@@ -104,86 +104,110 @@ export function MaestroTab({
           {editId ? 'Editar regla recurrente' : 'Nueva regla de Fijo o Servicio'}
         </h2>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <input
-            type="text"
-            placeholder="Nombre (ej. Psico, Alquiler, Luz)"
-            value={nombre}
-            onChange={(e) => setNombre(e.target.value)}
-            className="rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
-          />
-          <input
-            type="text"
-            inputMode="decimal"
-            placeholder="Monto base ARS"
-            value={monto}
-            onChange={(e) => setMonto(formatMontoInput(e.target.value))}
-            className="rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
-          />
-          <input
-            type="text"
-            placeholder="Categoría (opcional)"
-            value={categoria}
-            onChange={(e) => setCategoria(e.target.value)}
-            className="rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
-          />
+          <div>
+            <label className="mb-1 block text-xs text-zinc-400">Nombre</label>
+            <input
+              type="text"
+              placeholder="Ej. Psico, Alquiler, Luz"
+              value={nombre}
+              onChange={(e) => setNombre(e.target.value)}
+              className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-zinc-400">Monto base (ARS)</label>
+            <input
+              type="text"
+              inputMode="decimal"
+              placeholder="Ej. 45.000"
+              value={monto}
+              onChange={(e) => setMonto(formatMontoInput(e.target.value))}
+              className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-zinc-400">Categoría (opcional)</label>
+            <input
+              type="text"
+              placeholder="Ej. Vivienda, Servicios"
+              value={categoria}
+              onChange={(e) => setCategoria(e.target.value)}
+              className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+            />
+          </div>
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <select
-            value={tipo}
-            onChange={(e) => setTipo(e.target.value as TipoMaestro)}
-            className="rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
-          >
-            <option value="fijo">Fijo (monto exacto)</option>
-            <option value="servicio">Servicio (estimado mes ant.)</option>
-          </select>
+          <div>
+            <label className="mb-1 block text-xs text-zinc-400">Tipo</label>
+            <select
+              value={tipo}
+              onChange={(e) => setTipo(e.target.value as TipoMaestro)}
+              className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+            >
+              <option value="fijo">Fijo (monto exacto)</option>
+              <option value="servicio">Servicio (estimado mes ant.)</option>
+            </select>
+          </div>
 
-          <select
-            value={frecuencia}
-            onChange={(e) => setFrecuencia(e.target.value as FrecuenciaMaestro)}
-            className="rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
-          >
-            <option value="mensual">Mensual (día del mes)</option>
-            <option value="semanal">Semanal (día de semana)</option>
-            <option value="cantidad_fija">Cantidad fija por mes</option>
-          </select>
+          <div>
+            <label className="mb-1 block text-xs text-zinc-400">Frecuencia</label>
+            <select
+              value={frecuencia}
+              onChange={(e) => setFrecuencia(e.target.value as FrecuenciaMaestro)}
+              className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+            >
+              <option value="mensual">Mensual (día del mes)</option>
+              <option value="semanal">Semanal (día de semana)</option>
+              <option value="cantidad_fija">Cantidad fija por mes</option>
+            </select>
+          </div>
 
           {frecuencia === 'semanal' && (
-            <select
-              value={diaSemana}
-              onChange={(e) => setDiaSemana(e.target.value)}
-              className="rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
-            >
-              {DIAS_SEMANA_ES.map((d, idx) => (
-                <option key={d} value={idx}>
-                  Todos los {d}
-                </option>
-              ))}
-            </select>
+            <div>
+              <label className="mb-1 block text-xs text-zinc-400">Día de la semana</label>
+              <select
+                value={diaSemana}
+                onChange={(e) => setDiaSemana(e.target.value)}
+                className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+              >
+                {DIAS_SEMANA_ES.map((d, idx) => (
+                  <option key={d} value={idx}>
+                    Todos los {d}
+                  </option>
+                ))}
+              </select>
+            </div>
           )}
 
           {frecuencia === 'mensual' && (
-            <input
-              type="number"
-              min={1}
-              max={31}
-              value={diaMes}
-              onChange={(e) => setDiaMes(e.target.value)}
-              placeholder="Día del mes (1–31)"
-              className="rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
-            />
+            <div>
+              <label className="mb-1 block text-xs text-zinc-400">Día del mes (1–31)</label>
+              <input
+                type="number"
+                min={1}
+                max={31}
+                value={diaMes}
+                onChange={(e) => setDiaMes(e.target.value)}
+                placeholder="1–31"
+                className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+              />
+            </div>
           )}
 
           {frecuencia === 'cantidad_fija' && (
-            <input
-              type="number"
-              min={1}
-              max={31}
-              value={cantidad}
-              onChange={(e) => setCantidad(e.target.value)}
-              placeholder="Veces por mes"
-              className="rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
-            />
+            <div>
+              <label className="mb-1 block text-xs text-zinc-400">Veces por mes</label>
+              <input
+                type="number"
+                min={1}
+                max={31}
+                value={cantidad}
+                onChange={(e) => setCantidad(e.target.value)}
+                placeholder="Ej. 2"
+                className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+              />
+            </div>
           )}
         </div>
 

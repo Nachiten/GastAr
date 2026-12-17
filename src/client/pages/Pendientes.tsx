@@ -141,30 +141,38 @@ export function Pendientes({
 
         {/* Acción de lote para tarjetas pendientes */}
         {tarjetasPendientes.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-purple-500/30 bg-purple-500/5 p-2.5">
-            <CreditCard className="h-4 w-4 text-purple-400" />
-            <select
-              value={batchTarjetaId}
-              onChange={(e) => setBatchTarjetaId(e.target.value)}
-              className="rounded-lg border border-zinc-800 bg-[#09090b] px-2.5 py-1.5 text-xs text-zinc-100 focus:border-purple-500 focus:outline-none"
-            >
-              <option value="all">Todas las tarjetas ({tarjetasPendientes.length})</option>
-              {tarjetas
-                .filter((t) => tarjetasPendientes.some((g) => g.tarjetaId === t.id))
-                .map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.nombre}
-                  </option>
-                ))}
-            </select>
-            <input
-              type="text"
-              list="batch-formas-pago"
-              value={batchFormaPago}
-              onChange={(e) => setBatchFormaPago(e.target.value)}
-              placeholder="Forma pago"
-              className="w-28 rounded-lg border border-zinc-800 bg-[#09090b] px-2.5 py-1.5 text-xs text-zinc-100 focus:border-purple-500 focus:outline-none"
-            />
+          <div className="flex flex-wrap items-end gap-2.5 rounded-2xl border border-purple-500/30 bg-purple-500/5 p-3">
+            <div>
+              <label className="mb-1 flex items-center gap-1 text-[11px] text-zinc-400">
+                <CreditCard className="h-3 w-3 text-purple-400" />
+                Tarjeta
+              </label>
+              <select
+                value={batchTarjetaId}
+                onChange={(e) => setBatchTarjetaId(e.target.value)}
+                className="rounded-lg border border-zinc-800 bg-[#09090b] px-2.5 py-1.5 text-xs text-zinc-100 focus:border-purple-500 focus:outline-none"
+              >
+                <option value="all">Todas las tarjetas ({tarjetasPendientes.length})</option>
+                {tarjetas
+                  .filter((t) => tarjetasPendientes.some((g) => g.tarjetaId === t.id))
+                  .map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.nombre}
+                    </option>
+                  ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] text-zinc-400">Forma de pago</label>
+              <input
+                type="text"
+                list="batch-formas-pago"
+                value={batchFormaPago}
+                onChange={(e) => setBatchFormaPago(e.target.value)}
+                placeholder="Santander, MP..."
+                className="w-28 rounded-lg border border-zinc-800 bg-[#09090b] px-2.5 py-1.5 text-xs text-zinc-100 focus:border-purple-500 focus:outline-none"
+              />
+            </div>
             <datalist id="batch-formas-pago">
               {FORMAS_PAGO_SUGERIDAS.map((fp) => (
                 <option key={fp} value={fp} />
@@ -302,25 +310,33 @@ export function Pendientes({
                       e.preventDefault();
                       void confirmPay(g);
                     }}
-                    className="mt-3 flex flex-wrap items-center gap-2 border-t border-zinc-800/80 pt-3"
+                    className="mt-3 flex flex-wrap items-end gap-2.5 border-t border-zinc-800/80 pt-3"
                   >
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      autoFocus
-                      value={payMonto}
-                      onChange={(e) => setPayMonto(formatMontoInput(e.target.value))}
-                      placeholder="Monto real"
-                      className="w-36 rounded-xl border border-purple-500/60 bg-[#09090b] px-3 py-1.5 text-sm text-zinc-100 focus:outline-none"
-                    />
-                    <input
-                      type="text"
-                      list="pay-formas-pago"
-                      value={payFormaPago}
-                      onChange={(e) => setPayFormaPago(e.target.value)}
-                      placeholder="Forma pago"
-                      className="w-32 rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-1.5 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
-                    />
+                    <div>
+                      <label className="mb-1 block text-[11px] text-zinc-400">
+                        Monto real ({esUsd ? 'USD' : 'ARS'})
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        autoFocus
+                        value={payMonto}
+                        onChange={(e) => setPayMonto(formatMontoInput(e.target.value))}
+                        placeholder="0"
+                        className="w-36 rounded-xl border border-purple-500/60 bg-[#09090b] px-3 py-1.5 text-sm text-zinc-100 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] text-zinc-400">Forma de pago</label>
+                      <input
+                        type="text"
+                        list="pay-formas-pago"
+                        value={payFormaPago}
+                        onChange={(e) => setPayFormaPago(e.target.value)}
+                        placeholder="MP, Santander..."
+                        className="w-32 rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-1.5 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+                      />
+                    </div>
                     <datalist id="pay-formas-pago">
                       {FORMAS_PAGO_SUGERIDAS.map((fp) => (
                         <option key={fp} value={fp} />

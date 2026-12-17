@@ -104,68 +104,89 @@ export function SuscripcionesTab({
           {editId ? 'Editar suscripción' : 'Nueva suscripción (solo widget informativo)'}
         </h2>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-          <input
-            type="text"
-            placeholder="Nombre (Spotify, iCloud...)"
-            value={nombre}
-            onChange={(e) => setNombre(e.target.value)}
-            className="sm:col-span-2 rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
-          />
-          <input
-            type="text"
-            inputMode="decimal"
-            placeholder="Monto"
-            value={monto}
-            onChange={(e) => setMonto(formatMontoInput(e.target.value))}
-            className="rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
-          />
-          <select
-            value={moneda}
-            onChange={(e) => setMoneda(e.target.value as MonedaSuscripcion)}
-            className="rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
-          >
-            <option value="ARS">ARS</option>
-            <option value="USD">USD</option>
-          </select>
+          <div className="sm:col-span-2">
+            <label className="mb-1 block text-xs text-zinc-400">Nombre</label>
+            <input
+              type="text"
+              placeholder="Ej. Spotify, iCloud..."
+              value={nombre}
+              onChange={(e) => setNombre(e.target.value)}
+              className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-zinc-400">Monto</label>
+            <input
+              type="text"
+              inputMode="decimal"
+              placeholder="Ej. 5.000"
+              value={monto}
+              onChange={(e) => setMonto(formatMontoInput(e.target.value))}
+              className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-zinc-400">Moneda</label>
+            <select
+              value={moneda}
+              onChange={(e) => setMoneda(e.target.value as MonedaSuscripcion)}
+              className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+            >
+              <option value="ARS">ARS</option>
+              <option value="USD">USD</option>
+            </select>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-          <select
-            value={frecuencia}
-            onChange={(e) => setFrecuencia(e.target.value as FrecuenciaSuscripcion)}
-            className="rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
-          >
-            <option value="mensual">Mensual</option>
-            <option value="anual">Anual</option>
-          </select>
-          <input
-            type="number"
-            min={1}
-            max={31}
-            value={dia}
-            onChange={(e) => setDia(e.target.value)}
-            placeholder="Día renovación"
-            className="rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
-          />
-          {frecuencia === 'anual' && (
+          <div>
+            <label className="mb-1 block text-xs text-zinc-400">Frecuencia</label>
+            <select
+              value={frecuencia}
+              onChange={(e) => setFrecuencia(e.target.value as FrecuenciaSuscripcion)}
+              className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+            >
+              <option value="mensual">Mensual</option>
+              <option value="anual">Anual</option>
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-zinc-400">Día de renovación (1–31)</label>
             <input
               type="number"
               min={1}
-              max={12}
-              value={mes}
-              onChange={(e) => setMes(e.target.value)}
-              placeholder="Mes (1–12)"
-              className="rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+              max={31}
+              value={dia}
+              onChange={(e) => setDia(e.target.value)}
+              placeholder="1–31"
+              className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
             />
+          </div>
+          {frecuencia === 'anual' && (
+            <div>
+              <label className="mb-1 block text-xs text-zinc-400">Mes de renovación (1–12)</label>
+              <input
+                type="number"
+                min={1}
+                max={12}
+                value={mes}
+                onChange={(e) => setMes(e.target.value)}
+                placeholder="1–12"
+                className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+              />
+            </div>
           )}
-          <select
-            value={estado}
-            onChange={(e) => setEstado(e.target.value as EstadoSuscripcion)}
-            className="rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
-          >
-            <option value="activa">Activa</option>
-            <option value="cancelada">Cancelada</option>
-          </select>
+          <div>
+            <label className="mb-1 block text-xs text-zinc-400">Estado</label>
+            <select
+              value={estado}
+              onChange={(e) => setEstado(e.target.value as EstadoSuscripcion)}
+              className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+            >
+              <option value="activa">Activa</option>
+              <option value="cancelada">Cancelada</option>
+            </select>
+          </div>
         </div>
 
         <div className="flex justify-end gap-2">

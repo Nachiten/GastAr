@@ -460,33 +460,39 @@ export function Dashboard({
                 e.preventDefault();
                 void saveSaldoReal(nuevaCuenta, nuevoMonto);
               }}
-              className="flex flex-wrap items-center gap-2 pt-1"
+              className="flex flex-wrap items-end gap-2 pt-2"
             >
-              <input
-                type="text"
-                list="cuentas-sugeridas"
-                placeholder="Cuenta (MP, Santander...)"
-                value={nuevaCuenta}
-                onChange={(e) => setNuevaCuenta(e.target.value)}
-                className="min-w-[140px] flex-1 rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-1.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-purple-500 focus:outline-none"
-              />
+              <div className="min-w-[140px] flex-1">
+                <label className="mb-1 block text-[11px] text-zinc-400">Cuenta</label>
+                <input
+                  type="text"
+                  list="cuentas-sugeridas"
+                  placeholder="MP, Santander..."
+                  value={nuevaCuenta}
+                  onChange={(e) => setNuevaCuenta(e.target.value)}
+                  className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-1.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-purple-500 focus:outline-none"
+                />
+              </div>
               <datalist id="cuentas-sugeridas">
                 {cuentasSugeridasFaltantes.map((c) => (
                   <option key={c} value={c} />
                 ))}
               </datalist>
-              <input
-                type="text"
-                inputMode="decimal"
-                placeholder="Saldo ARS"
-                value={nuevoMonto}
-                onChange={(e) => setNuevoMonto(formatMontoInput(e.target.value))}
-                className="w-32 rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-1.5 text-right text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-purple-500 focus:outline-none"
-              />
+              <div>
+                <label className="mb-1 block text-[11px] text-zinc-400">Saldo real (ARS)</label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="0"
+                  value={nuevoMonto}
+                  onChange={(e) => setNuevoMonto(formatMontoInput(e.target.value))}
+                  className="w-32 rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-1.5 text-right text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-purple-500 focus:outline-none"
+                />
+              </div>
               <button
                 type="submit"
                 disabled={savingSaldo || !nuevaCuenta.trim() || !nuevoMonto.trim()}
-                className="inline-flex items-center gap-1 rounded-xl bg-purple-600/90 px-3 py-1.5 text-xs font-semibold text-white hover:bg-purple-500 disabled:opacity-40"
+                className="inline-flex items-center gap-1 rounded-xl bg-purple-600/90 px-3 py-2 text-xs font-semibold text-white hover:bg-purple-500 disabled:opacity-40"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Cargar

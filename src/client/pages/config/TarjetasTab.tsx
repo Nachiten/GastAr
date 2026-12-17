@@ -80,15 +80,18 @@ export function TarjetasTab({
         <h2 className="text-sm font-semibold text-zinc-100">
           {editId ? 'Editar tarjeta' : 'Nueva tarjeta'}
         </h2>
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          <input
-            type="text"
-            placeholder="Ej. Visa Nacho, Amex Nacho, Visa Ary"
-            value={nombre}
-            onChange={(e) => setNombre(e.target.value)}
-            className="min-w-[200px] flex-1 rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
-          />
-          <label className="flex items-center gap-2 text-xs text-zinc-300">
+        <div className="mt-3 flex flex-wrap items-end gap-3">
+          <div className="min-w-[200px] flex-1">
+            <label className="mb-1 block text-xs text-zinc-400">Nombre de la tarjeta</label>
+            <input
+              type="text"
+              placeholder="Ej. Visa Nacho, Amex Nacho, Visa Ary"
+              value={nombre}
+              onChange={(e) => setNombre(e.target.value)}
+              className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+            />
+          </div>
+          <label className="flex items-center gap-2 py-2 text-xs text-zinc-300">
             <input
               type="checkbox"
               checked={esTercero}
