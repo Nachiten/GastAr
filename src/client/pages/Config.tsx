@@ -27,7 +27,7 @@ export function Config({
   onRefreshDashboard,
   onPeriodoDeleted,
 }: ConfigProps) {
-  const [tab, setTab] = useState<ConfigTab>('tarjetas');
+  const [tab, setTab] = useState<ConfigTab>('maestro');
   const [tarjetas, setTarjetas] = useState<TarjetaInput[]>([]);
   const [categorias, setCategorias] = useState<CategoriaRow[]>([]);
   const [templates, setTemplates] = useState<TemplateRow[]>([]);
@@ -79,11 +79,11 @@ export function Config({
   }
 
   const tabs: Array<{ id: ConfigTab; label: string; icon: typeof CreditCard }> = [
-    { id: 'tarjetas', label: 'Tarjetas', icon: CreditCard },
-    { id: 'categorias', label: 'Categorías', icon: Tag },
-    { id: 'templates', label: 'Carga rápida', icon: Sparkles },
     { id: 'maestro', label: 'Fijos y Servicios', icon: Wrench },
     { id: 'suscripciones', label: 'Suscripciones', icon: Repeat },
+    { id: 'templates', label: 'Carga rápida', icon: Sparkles },
+    { id: 'categorias', label: 'Categorías', icon: Tag },
+    { id: 'tarjetas', label: 'Tarjetas', icon: CreditCard },
     { id: 'periodo', label: 'Período y Export', icon: SlidersHorizontal },
   ];
 
