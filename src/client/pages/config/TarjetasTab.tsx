@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import type { TarjetaInput } from '../../../domain/presupuesto';
 import { client, readJsonOrThrow } from '../../api';
+import { EditModal } from '../../components/EditModal';
 
 interface TarjetasTabProps {
   tarjetas: TarjetaInput[];
@@ -24,33 +25,46 @@ export function TarjetasTab({
   onNotice,
   onAskDelete,
 }: TarjetasTabProps) {
-  const [editId, setEditId] = useState<number | null>(null);
   const [nombre, setNombre] = useState('');
   const [esTercero, setEsTercero] = useState(false);
 
-  async function saveTarjeta(e: React.FormEvent) {
+  const [editing, setEditing] = useState<TarjetaInput | null>(null);
+  const [eNombre, setENombre] = useState('');
+  const [eEsTercero, setEEsTercero] = useState(false);
+
+  async function createTarjeta(e: React.FormEvent) {
     e.preventDefault();
     onError(null);
     if (!nombre.trim()) return;
     try {
-      if (editId) {
-        const res = await client.api.config.tarjetas[':id'].$patch({
-          param: { id: String(editId) },
-          json: { nombre: nombre.trim(), esTercero },
-        });
-        await readJsonOrThrow(res);
-      } else {
-        const res = await client.api.config.tarjetas.$post({
-          json: { nombre: nombre.trim(), esTercero },
-        });
-        await readJsonOrThrow(res);
-      }
-      setEditId(null);
+      const res = await client.api.config.tarjetas.$post({
+        json: { nombre: nombre.trim(), esTercero },
+      });
+      await readJsonOrThrow(res);
       setNombre('');
       setEsTercero(false);
       await onReload();
       onRefreshDashboard();
-      onNotice('Tarjeta guardada');
+      onNotice('Tarjeta agregada');
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Error guardando tarjeta');
+    }
+  }
+
+  async function updateTarjeta(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editing || !eNombre.trim()) return;
+    onError(null);
+    try {
+      const res = await client.api.config.tarjetas[':id'].$patch({
+        param: { id: String(editing.id) },
+        json: { nombre: eNombre.trim(), esTercero: eEsTercero },
+      });
+      await readJsonOrThrow(res);
+      setEditing(null);
+      await onReload();
+      onRefreshDashboard();
+      onNotice('Tarjeta actualizada');
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Error guardando tarjeta');
     }
@@ -74,23 +88,10 @@ export function TarjetasTab({
   return (
     <div className="space-y-4">
       <form
-        onSubmit={saveTarjeta}
-        className={`rounded-2xl p-4 transition ${
-          editId
-            ? 'border-2 border-amber-500/35 bg-amber-500/[0.06]'
-            : 'border border-zinc-800/80 bg-[#0d0d12]'
-        }`}
+        onSubmit={createTarjeta}
+        className="rounded-2xl border border-zinc-800/80 bg-[#0d0d12] p-4"
       >
-        <div className="flex items-center gap-2">
-          <h2 className="text-sm font-semibold text-zinc-100">
-            {editId ? 'Editar tarjeta' : 'Nueva tarjeta'}
-          </h2>
-          {editId && (
-            <span className="rounded-full border border-amber-500/25 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-300">
-              Editando
-            </span>
-          )}
-        </div>
+        <h2 className="text-sm font-semibold text-zinc-100">Nueva tarjeta</h2>
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <div className="min-w-[200px] flex-1">
             <label className="mb-1 block text-xs text-zinc-400">Nombre de la tarjeta</label>
@@ -116,21 +117,8 @@ export function TarjetasTab({
             className="neon-glow inline-flex items-center gap-1.5 rounded-xl bg-purple-600 px-4 py-2 text-sm font-semibold text-white hover:bg-purple-500"
           >
             <Plus className="h-4 w-4" />
-            {editId ? 'Guardar' : 'Agregar'}
+            Agregar
           </button>
-          {editId && (
-            <button
-              type="button"
-              onClick={() => {
-                setEditId(null);
-                setNombre('');
-                setEsTercero(false);
-              }}
-              className="rounded-xl border border-zinc-800 px-3 py-2 text-xs text-zinc-400"
-            >
-              Cancelar
-            </button>
-          )}
         </div>
       </form>
 
@@ -143,11 +131,7 @@ export function TarjetasTab({
           tarjetas.map((t) => (
             <div
               key={t.id}
-              className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 transition ${
-                editId === t.id
-                  ? 'border-2 border-amber-500/35 bg-amber-500/[0.06]'
-                  : 'border border-zinc-800/80 bg-[#0d0d12]'
-              }`}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-zinc-800/80 bg-[#0d0d12] px-4 py-3"
             >
               <div className="flex items-center gap-2.5">
                 <span
@@ -157,11 +141,6 @@ export function TarjetasTab({
                 >
                   {t.nombre}
                 </span>
-                {editId === t.id && (
-                  <span className="rounded-full border border-amber-500/25 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-300">
-                    Editando
-                  </span>
-                )}
                 {t.esTercero && (
                   <span className="rounded-full bg-purple-500/15 px-2 py-0.5 text-[11px] text-purple-300">
                     Tercero
@@ -184,9 +163,9 @@ export function TarjetasTab({
                 <button
                   type="button"
                   onClick={() => {
-                    setEditId(t.id);
-                    setNombre(t.nombre);
-                    setEsTercero(t.esTercero);
+                    setEditing(t);
+                    setENombre(t.nombre);
+                    setEEsTercero(t.esTercero);
                   }}
                   className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
                   title="Editar"
@@ -224,6 +203,45 @@ export function TarjetasTab({
           ))
         )}
       </div>
+
+      <EditModal open={Boolean(editing)} title="Editar tarjeta" onClose={() => setEditing(null)}>
+        <form onSubmit={updateTarjeta} className="space-y-4">
+          <div>
+            <label className="mb-1 block text-xs text-zinc-400">Nombre de la tarjeta</label>
+            <input
+              type="text"
+              autoFocus
+              value={eNombre}
+              onChange={(e) => setENombre(e.target.value)}
+              className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+            />
+          </div>
+          <label className="flex items-center gap-2 text-xs text-zinc-300">
+            <input
+              type="checkbox"
+              checked={eEsTercero}
+              onChange={(e) => setEEsTercero(e.target.checked)}
+              className="h-4 w-4 accent-purple-500"
+            />
+            Es tarjeta de tercero
+          </label>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setEditing(null)}
+              className="rounded-xl border border-zinc-800 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-900"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              className="neon-glow rounded-xl bg-purple-600 px-4 py-2 text-sm font-semibold text-white hover:bg-purple-500"
+            >
+              Guardar cambios
+            </button>
+          </div>
+        </form>
+      </EditModal>
     </div>
   );
 }

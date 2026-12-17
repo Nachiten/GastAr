@@ -3,6 +3,7 @@ import { Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
 import type { TipoGasto } from '../../../db/schema';
 import { client, readJsonOrThrow } from '../../api';
 import { FORMAS_PAGO_SUGERIDAS } from '../../format';
+import { EditModal } from '../../components/EditModal';
 import type { CategoriaRow } from './CategoriasTab';
 
 export interface TemplateRow {
@@ -38,6 +39,129 @@ const TIPOS: Array<{ value: TipoGasto; label: string }> = [
   { value: 'tarjeta_usd', label: 'Tarjeta USD' },
 ];
 
+interface TemplateFormState {
+  label: string;
+  descripcion: string;
+  categoria: string;
+  formaPago: string;
+  tipo: TipoGasto;
+  esNegativo: boolean;
+}
+
+const EMPTY_TEMPLATE: TemplateFormState = {
+  label: '',
+  descripcion: '',
+  categoria: '',
+  formaPago: 'MP',
+  tipo: 'variable',
+  esNegativo: false,
+};
+
+function TemplateFields({
+  form,
+  setForm,
+  categorias,
+  autoFillDesc = false,
+}: {
+  form: TemplateFormState;
+  setForm: React.Dispatch<React.SetStateAction<TemplateFormState>>;
+  categorias: CategoriaRow[];
+  autoFillDesc?: boolean;
+}) {
+  return (
+    <>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div>
+          <label className="mb-1 block text-xs text-zinc-400">Nombre del chip</label>
+          <input
+            type="text"
+            placeholder="Ej. Rend MP, Super, Verduleria"
+            value={form.label}
+            onChange={(e) => {
+              const val = e.target.value;
+              setForm((f) => ({
+                ...f,
+                label: val,
+                descripcion: autoFillDesc && !f.descripcion ? val : f.descripcion,
+              }));
+            }}
+            className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+          />
+        </div>
+        <div>
+          <label className="mb-1 block text-xs text-zinc-400">Descripción precargada</label>
+          <input
+            type="text"
+            placeholder="Ej. Rendimientos MP"
+            value={form.descripcion}
+            onChange={(e) => setForm((f) => ({ ...f, descripcion: e.target.value }))}
+            className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+          />
+        </div>
+        <div>
+          <label className="mb-1 block text-xs text-zinc-400">Categoría</label>
+          <select
+            value={form.categoria}
+            onChange={(e) => setForm((f) => ({ ...f, categoria: e.target.value }))}
+            className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+          >
+            <option value="">Sin categoría</option>
+            {categorias.map((c) => (
+              <option key={c.id} value={c.nombre}>
+                {c.nombre}
+              </option>
+            ))}
+            {form.categoria && !categorias.some((c) => c.nombre === form.categoria) && (
+              <option value={form.categoria}>{form.categoria}</option>
+            )}
+          </select>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div>
+          <label className="mb-1 block text-xs text-zinc-400">Tipo</label>
+          <select
+            value={form.tipo}
+            onChange={(e) => setForm((f) => ({ ...f, tipo: e.target.value as TipoGasto }))}
+            className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+          >
+            {TIPOS.map((t) => (
+              <option key={t.value} value={t.value}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="mb-1 block text-xs text-zinc-400">Forma de pago</label>
+          <input
+            type="text"
+            list="template-formas-pago"
+            value={form.formaPago}
+            onChange={(e) => setForm((f) => ({ ...f, formaPago: e.target.value }))}
+            className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+          />
+          <datalist id="template-formas-pago">
+            {FORMAS_PAGO_SUGERIDAS.map((fp) => (
+              <option key={fp} value={fp} />
+            ))}
+          </datalist>
+        </div>
+        <label className="flex items-end gap-2 pb-2 text-xs text-zinc-300">
+          <input
+            type="checkbox"
+            checked={form.esNegativo}
+            onChange={(e) => setForm((f) => ({ ...f, esNegativo: e.target.checked }))}
+            className="h-4 w-4 accent-purple-500"
+          />
+          Monto negativo (rendimiento / reintegro)
+        </label>
+      </div>
+    </>
+  );
+}
+
 export function TemplatesTab({
   templates,
   categorias,
@@ -47,50 +171,62 @@ export function TemplatesTab({
   onNotice,
   onAskDelete,
 }: TemplatesTabProps) {
-  const [editId, setEditId] = useState<number | null>(null);
-  const [label, setLabel] = useState('');
-  const [descripcion, setDescripcion] = useState('');
-  const [categoria, setCategoria] = useState('');
-  const [formaPago, setFormaPago] = useState('MP');
-  const [tipo, setTipo] = useState<TipoGasto>('variable');
-  const [esNegativo, setEsNegativo] = useState(false);
+  const [createForm, setCreateForm] = useState<TemplateFormState>(EMPTY_TEMPLATE);
+  const [editing, setEditing] = useState<TemplateRow | null>(null);
+  const [editForm, setEditForm] = useState<TemplateFormState>(EMPTY_TEMPLATE);
 
-  async function saveTemplate(e: React.FormEvent) {
+  async function createTemplate(e: React.FormEvent) {
     e.preventDefault();
     onError(null);
-    if (!label.trim() || !descripcion.trim()) {
+    if (!createForm.label.trim() || !createForm.descripcion.trim()) {
       onError('Completá el nombre del chip y la descripción');
       return;
     }
-    const payload = {
-      label: label.trim(),
-      descripcion: descripcion.trim(),
-      categoria: categoria.trim(),
-      formaPago: formaPago.trim() || 'MP',
-      tipo,
-      esNegativo,
-    };
     try {
-      if (editId) {
-        const res = await client.api.config.templates[':id'].$patch({
-          param: { id: String(editId) },
-          json: payload,
-        });
-        await readJsonOrThrow(res);
-      } else {
-        const res = await client.api.config.templates.$post({ json: payload });
-        await readJsonOrThrow(res);
-      }
-      setEditId(null);
-      setLabel('');
-      setDescripcion('');
-      setCategoria('');
-      setFormaPago('MP');
-      setTipo('variable');
-      setEsNegativo(false);
+      const res = await client.api.config.templates.$post({
+        json: {
+          label: createForm.label.trim(),
+          descripcion: createForm.descripcion.trim(),
+          categoria: createForm.categoria.trim(),
+          formaPago: createForm.formaPago.trim() || 'MP',
+          tipo: createForm.tipo,
+          esNegativo: createForm.esNegativo,
+        },
+      });
+      await readJsonOrThrow(res);
+      setCreateForm(EMPTY_TEMPLATE);
       await onReload();
       onRefreshDashboard();
-      onNotice('Template guardado');
+      onNotice('Template agregado');
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Error guardando template');
+    }
+  }
+
+  async function updateTemplate(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editing || !editForm.label.trim() || !editForm.descripcion.trim()) {
+      onError('Completá el nombre del chip y la descripción');
+      return;
+    }
+    onError(null);
+    try {
+      const res = await client.api.config.templates[':id'].$patch({
+        param: { id: String(editing.id) },
+        json: {
+          label: editForm.label.trim(),
+          descripcion: editForm.descripcion.trim(),
+          categoria: editForm.categoria.trim(),
+          formaPago: editForm.formaPago.trim() || 'MP',
+          tipo: editForm.tipo,
+          esNegativo: editForm.esNegativo,
+        },
+      });
+      await readJsonOrThrow(res);
+      setEditing(null);
+      await onReload();
+      onRefreshDashboard();
+      onNotice('Template actualizado');
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Error guardando template');
     }
@@ -99,133 +235,23 @@ export function TemplatesTab({
   return (
     <div className="space-y-4">
       <form
-        onSubmit={saveTemplate}
-        className={`space-y-3 rounded-2xl p-4 transition ${
-          editId
-            ? 'border-2 border-amber-500/35 bg-amber-500/[0.06]'
-            : 'border border-zinc-800/80 bg-[#0d0d12]'
-        }`}
+        onSubmit={createTemplate}
+        className="space-y-3 rounded-2xl border border-zinc-800/80 bg-[#0d0d12] p-4"
       >
-        <div className="flex items-center gap-2">
-          <h2 className="text-sm font-semibold text-zinc-100">
-            {editId ? 'Editar template de carga rápida' : 'Nuevo template de carga rápida'}
-          </h2>
-          {editId && (
-            <span className="rounded-full border border-amber-500/25 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-300">
-              Editando
-            </span>
-          )}
-        </div>
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div>
-            <label className="mb-1 block text-xs text-zinc-400">Nombre del chip</label>
-            <input
-              type="text"
-              placeholder="Ej. Rend MP, Super, Verduleria"
-              value={label}
-              onChange={(e) => {
-                setLabel(e.target.value);
-                if (!editId && !descripcion) setDescripcion(e.target.value);
-              }}
-              className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs text-zinc-400">Descripción precargada</label>
-            <input
-              type="text"
-              placeholder="Ej. Rendimientos MP"
-              value={descripcion}
-              onChange={(e) => setDescripcion(e.target.value)}
-              className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs text-zinc-400">Categoría</label>
-            <select
-              value={categoria}
-              onChange={(e) => setCategoria(e.target.value)}
-              className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
-            >
-              <option value="">Sin categoría</option>
-              {categorias.map((c) => (
-                <option key={c.id} value={c.nombre}>
-                  {c.nombre}
-                </option>
-              ))}
-              {categoria && !categorias.some((c) => c.nombre === categoria) && (
-                <option value={categoria}>{categoria}</option>
-              )}
-            </select>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div>
-            <label className="mb-1 block text-xs text-zinc-400">Tipo</label>
-            <select
-              value={tipo}
-              onChange={(e) => setTipo(e.target.value as TipoGasto)}
-              className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
-            >
-              {TIPOS.map((t) => (
-                <option key={t.value} value={t.value}>
-                  {t.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="mb-1 block text-xs text-zinc-400">Forma de pago</label>
-            <input
-              type="text"
-              list="template-formas-pago"
-              value={formaPago}
-              onChange={(e) => setFormaPago(e.target.value)}
-              className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
-            />
-            <datalist id="template-formas-pago">
-              {FORMAS_PAGO_SUGERIDAS.map((fp) => (
-                <option key={fp} value={fp} />
-              ))}
-            </datalist>
-          </div>
-          <label className="flex items-end gap-2 pb-2 text-xs text-zinc-300">
-            <input
-              type="checkbox"
-              checked={esNegativo}
-              onChange={(e) => setEsNegativo(e.target.checked)}
-              className="h-4 w-4 accent-purple-500"
-            />
-            Monto negativo (rendimiento / reintegro)
-          </label>
-        </div>
-
-        <div className="flex justify-end gap-2">
-          {editId && (
-            <button
-              type="button"
-              onClick={() => {
-                setEditId(null);
-                setLabel('');
-                setDescripcion('');
-                setCategoria('');
-                setFormaPago('MP');
-                setTipo('variable');
-                setEsNegativo(false);
-              }}
-              className="rounded-xl border border-zinc-800 px-3 py-2 text-xs text-zinc-400"
-            >
-              Cancelar
-            </button>
-          )}
+        <h2 className="text-sm font-semibold text-zinc-100">Nuevo template de carga rápida</h2>
+        <TemplateFields
+          form={createForm}
+          setForm={setCreateForm}
+          categorias={categorias}
+          autoFillDesc
+        />
+        <div className="flex justify-end">
           <button
             type="submit"
             className="neon-glow inline-flex items-center gap-1.5 rounded-xl bg-purple-600 px-4 py-2 text-sm font-semibold text-white hover:bg-purple-500"
           >
             <Plus className="h-4 w-4" />
-            {editId ? 'Guardar cambios' : 'Agregar template'}
+            Agregar template
           </button>
         </div>
       </form>
@@ -239,11 +265,7 @@ export function TemplatesTab({
           templates.map((t) => (
             <div
               key={t.id}
-              className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 transition ${
-                editId === t.id
-                  ? 'border-2 border-amber-500/35 bg-amber-500/[0.06]'
-                  : 'border border-zinc-800/80 bg-[#0d0d12]'
-              }`}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-zinc-800/80 bg-[#0d0d12] px-4 py-3"
             >
               <div>
                 <div className="flex items-center gap-2">
@@ -252,11 +274,6 @@ export function TemplatesTab({
                     {t.label}
                   </span>
                   <span className="text-sm font-medium text-zinc-200">{t.descripcion}</span>
-                  {editId === t.id && (
-                    <span className="rounded-full border border-amber-500/25 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-300">
-                      Editando
-                    </span>
-                  )}
                   {t.esNegativo && (
                     <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-[11px] text-purple-300">
                       negativo (-)
@@ -272,13 +289,15 @@ export function TemplatesTab({
                 <button
                   type="button"
                   onClick={() => {
-                    setEditId(t.id);
-                    setLabel(t.label);
-                    setDescripcion(t.descripcion);
-                    setCategoria(t.categoria);
-                    setFormaPago(t.formaPago);
-                    setTipo(t.tipo);
-                    setEsNegativo(t.esNegativo);
+                    setEditing(t);
+                    setEditForm({
+                      label: t.label,
+                      descripcion: t.descripcion,
+                      categoria: t.categoria,
+                      formaPago: t.formaPago,
+                      tipo: t.tipo,
+                      esNegativo: t.esNegativo,
+                    });
                   }}
                   className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
                   title="Editar"
@@ -312,6 +331,31 @@ export function TemplatesTab({
           ))
         )}
       </div>
+
+      <EditModal
+        open={Boolean(editing)}
+        title="Editar template de carga rápida"
+        onClose={() => setEditing(null)}
+      >
+        <form onSubmit={updateTemplate} className="space-y-4">
+          <TemplateFields form={editForm} setForm={setEditForm} categorias={categorias} />
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setEditing(null)}
+              className="rounded-xl border border-zinc-800 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-900"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              className="neon-glow rounded-xl bg-purple-600 px-4 py-2 text-sm font-semibold text-white hover:bg-purple-500"
+            >
+              Guardar cambios
+            </button>
+          </div>
+        </form>
+      </EditModal>
     </div>
   );
 }

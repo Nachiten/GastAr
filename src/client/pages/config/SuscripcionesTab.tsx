@@ -13,6 +13,7 @@ import {
   formatUsd,
   parseMontoACentavos,
 } from '../../format';
+import { EditModal } from '../../components/EditModal';
 
 export interface SuscripcionRow {
   id: number;
@@ -38,6 +39,142 @@ interface SuscripcionesTabProps {
   }) => void;
 }
 
+interface SubFormState {
+  nombre: string;
+  monto: string;
+  moneda: MonedaSuscripcion;
+  frecuencia: FrecuenciaSuscripcion;
+  dia: string;
+  mes: string;
+  estado: EstadoSuscripcion;
+}
+
+const EMPTY_SUB: SubFormState = {
+  nombre: '',
+  monto: '',
+  moneda: 'ARS',
+  frecuencia: 'mensual',
+  dia: '1',
+  mes: '1',
+  estado: 'activa',
+};
+
+function SubFields({
+  form,
+  setForm,
+}: {
+  form: SubFormState;
+  setForm: React.Dispatch<React.SetStateAction<SubFormState>>;
+}) {
+  return (
+    <>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+        <div className="sm:col-span-2">
+          <label className="mb-1 block text-xs text-zinc-400">Nombre</label>
+          <input
+            type="text"
+            placeholder="Ej. Spotify, iCloud..."
+            value={form.nombre}
+            onChange={(e) => setForm((f) => ({ ...f, nombre: e.target.value }))}
+            className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+          />
+        </div>
+        <div>
+          <label className="mb-1 block text-xs text-zinc-400">Monto</label>
+          <input
+            type="text"
+            inputMode="decimal"
+            placeholder="Ej. 5.000"
+            value={form.monto}
+            onChange={(e) => setForm((f) => ({ ...f, monto: formatMontoInput(e.target.value) }))}
+            className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+          />
+        </div>
+        <div>
+          <label className="mb-1 block text-xs text-zinc-400">Moneda</label>
+          <select
+            value={form.moneda}
+            onChange={(e) =>
+              setForm((f) => ({ ...f, moneda: e.target.value as MonedaSuscripcion }))
+            }
+            className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+          >
+            <option value="ARS">ARS</option>
+            <option value="USD">USD</option>
+          </select>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+        <div>
+          <label className="mb-1 block text-xs text-zinc-400">Frecuencia</label>
+          <select
+            value={form.frecuencia}
+            onChange={(e) =>
+              setForm((f) => ({ ...f, frecuencia: e.target.value as FrecuenciaSuscripcion }))
+            }
+            className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+          >
+            <option value="mensual">Mensual</option>
+            <option value="anual">Anual</option>
+          </select>
+        </div>
+        <div>
+          <label className="mb-1 block text-xs text-zinc-400">Día de renovación (1–31)</label>
+          <input
+            type="number"
+            min={1}
+            max={31}
+            value={form.dia}
+            onChange={(e) => setForm((f) => ({ ...f, dia: e.target.value }))}
+            className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+          />
+        </div>
+        {form.frecuencia === 'anual' && (
+          <div>
+            <label className="mb-1 block text-xs text-zinc-400">Mes de renovación (1–12)</label>
+            <input
+              type="number"
+              min={1}
+              max={12}
+              value={form.mes}
+              onChange={(e) => setForm((f) => ({ ...f, mes: e.target.value }))}
+              className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+            />
+          </div>
+        )}
+        <div>
+          <label className="mb-1 block text-xs text-zinc-400">Estado</label>
+          <select
+            value={form.estado}
+            onChange={(e) =>
+              setForm((f) => ({ ...f, estado: e.target.value as EstadoSuscripcion }))
+            }
+            className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+          >
+            <option value="activa">Activa</option>
+            <option value="cancelada">Cancelada</option>
+          </select>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function buildPayload(form: SubFormState) {
+  const montoCentavos = parseMontoACentavos(form.monto);
+  if (!form.nombre.trim() || montoCentavos === null) return null;
+  return {
+    nombre: form.nombre.trim(),
+    montoCentavos,
+    moneda: form.moneda,
+    estado: form.estado,
+    frecuencia: form.frecuencia,
+    diaRenovacion: Number(form.dia),
+    mesRenovacion: form.frecuencia === 'anual' ? Number(form.mes) : null,
+  };
+}
+
 export function SuscripcionesTab({
   suscripciones,
   onReload,
@@ -46,49 +183,49 @@ export function SuscripcionesTab({
   onNotice,
   onAskDelete,
 }: SuscripcionesTabProps) {
-  const [editId, setEditId] = useState<number | null>(null);
-  const [nombre, setNombre] = useState('');
-  const [monto, setMonto] = useState('');
-  const [moneda, setMoneda] = useState<MonedaSuscripcion>('ARS');
-  const [frecuencia, setFrecuencia] = useState<FrecuenciaSuscripcion>('mensual');
-  const [dia, setDia] = useState('1');
-  const [mes, setMes] = useState('1');
-  const [estado, setEstado] = useState<EstadoSuscripcion>('activa');
+  const [createForm, setCreateForm] = useState<SubFormState>(EMPTY_SUB);
+  const [editing, setEditing] = useState<SuscripcionRow | null>(null);
+  const [editForm, setEditForm] = useState<SubFormState>(EMPTY_SUB);
 
-  async function saveSuscripcion(e: React.FormEvent) {
+  async function createSuscripcion(e: React.FormEvent) {
     e.preventDefault();
     onError(null);
-    const montoCentavos = parseMontoACentavos(monto);
-    if (!nombre.trim() || montoCentavos === null) {
+    const payload = buildPayload(createForm);
+    if (!payload) {
       onError('Completá nombre y monto válido');
       return;
     }
-    const payload = {
-      nombre: nombre.trim(),
-      montoCentavos,
-      moneda,
-      estado,
-      frecuencia,
-      diaRenovacion: Number(dia),
-      mesRenovacion: frecuencia === 'anual' ? Number(mes) : null,
-    };
     try {
-      if (editId) {
-        const res = await client.api.config.suscripciones[':id'].$patch({
-          param: { id: String(editId) },
-          json: payload,
-        });
-        await readJsonOrThrow(res);
-      } else {
-        const res = await client.api.config.suscripciones.$post({ json: payload });
-        await readJsonOrThrow(res);
-      }
-      setEditId(null);
-      setNombre('');
-      setMonto('');
+      const res = await client.api.config.suscripciones.$post({ json: payload });
+      await readJsonOrThrow(res);
+      setCreateForm(EMPTY_SUB);
       await onReload();
       onRefreshDashboard();
-      onNotice('Suscripción guardada');
+      onNotice('Suscripción agregada');
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Error guardando suscripción');
+    }
+  }
+
+  async function updateSuscripcion(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editing) return;
+    onError(null);
+    const payload = buildPayload(editForm);
+    if (!payload) {
+      onError('Completá nombre y monto válido');
+      return;
+    }
+    try {
+      const res = await client.api.config.suscripciones[':id'].$patch({
+        param: { id: String(editing.id) },
+        json: payload,
+      });
+      await readJsonOrThrow(res);
+      setEditing(null);
+      await onReload();
+      onRefreshDashboard();
+      onNotice('Suscripción actualizada');
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Error guardando suscripción');
     }
@@ -97,129 +234,20 @@ export function SuscripcionesTab({
   return (
     <div className="space-y-4">
       <form
-        onSubmit={saveSuscripcion}
-        className={`space-y-3 rounded-2xl p-4 transition ${
-          editId
-            ? 'border-2 border-amber-500/35 bg-amber-500/[0.06]'
-            : 'border border-zinc-800/80 bg-[#0d0d12]'
-        }`}
+        onSubmit={createSuscripcion}
+        className="space-y-3 rounded-2xl border border-zinc-800/80 bg-[#0d0d12] p-4"
       >
-        <div className="flex items-center gap-2">
-          <h2 className="text-sm font-semibold text-zinc-100">
-            {editId ? 'Editar suscripción' : 'Nueva suscripción (solo widget informativo)'}
-          </h2>
-          {editId && (
-            <span className="rounded-full border border-amber-500/25 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-300">
-              Editando
-            </span>
-          )}
-        </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-          <div className="sm:col-span-2">
-            <label className="mb-1 block text-xs text-zinc-400">Nombre</label>
-            <input
-              type="text"
-              placeholder="Ej. Spotify, iCloud..."
-              value={nombre}
-              onChange={(e) => setNombre(e.target.value)}
-              className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs text-zinc-400">Monto</label>
-            <input
-              type="text"
-              inputMode="decimal"
-              placeholder="Ej. 5.000"
-              value={monto}
-              onChange={(e) => setMonto(formatMontoInput(e.target.value))}
-              className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs text-zinc-400">Moneda</label>
-            <select
-              value={moneda}
-              onChange={(e) => setMoneda(e.target.value as MonedaSuscripcion)}
-              className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
-            >
-              <option value="ARS">ARS</option>
-              <option value="USD">USD</option>
-            </select>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-          <div>
-            <label className="mb-1 block text-xs text-zinc-400">Frecuencia</label>
-            <select
-              value={frecuencia}
-              onChange={(e) => setFrecuencia(e.target.value as FrecuenciaSuscripcion)}
-              className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
-            >
-              <option value="mensual">Mensual</option>
-              <option value="anual">Anual</option>
-            </select>
-          </div>
-          <div>
-            <label className="mb-1 block text-xs text-zinc-400">Día de renovación (1–31)</label>
-            <input
-              type="number"
-              min={1}
-              max={31}
-              value={dia}
-              onChange={(e) => setDia(e.target.value)}
-              placeholder="1–31"
-              className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
-            />
-          </div>
-          {frecuencia === 'anual' && (
-            <div>
-              <label className="mb-1 block text-xs text-zinc-400">Mes de renovación (1–12)</label>
-              <input
-                type="number"
-                min={1}
-                max={12}
-                value={mes}
-                onChange={(e) => setMes(e.target.value)}
-                placeholder="1–12"
-                className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
-              />
-            </div>
-          )}
-          <div>
-            <label className="mb-1 block text-xs text-zinc-400">Estado</label>
-            <select
-              value={estado}
-              onChange={(e) => setEstado(e.target.value as EstadoSuscripcion)}
-              className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
-            >
-              <option value="activa">Activa</option>
-              <option value="cancelada">Cancelada</option>
-            </select>
-          </div>
-        </div>
-
-        <div className="flex justify-end gap-2">
-          {editId && (
-            <button
-              type="button"
-              onClick={() => {
-                setEditId(null);
-                setNombre('');
-                setMonto('');
-              }}
-              className="rounded-xl border border-zinc-800 px-3 py-2 text-xs text-zinc-400"
-            >
-              Cancelar
-            </button>
-          )}
+        <h2 className="text-sm font-semibold text-zinc-100">
+          Nueva suscripción (solo widget informativo)
+        </h2>
+        <SubFields form={createForm} setForm={setCreateForm} />
+        <div className="flex justify-end">
           <button
             type="submit"
             className="neon-glow inline-flex items-center gap-1.5 rounded-xl bg-purple-600 px-4 py-2 text-sm font-semibold text-white hover:bg-purple-500"
           >
             <Plus className="h-4 w-4" />
-            {editId ? 'Guardar cambios' : 'Agregar suscripción'}
+            Agregar suscripción
           </button>
         </div>
       </form>
@@ -233,11 +261,7 @@ export function SuscripcionesTab({
           suscripciones.map((s) => (
             <div
               key={s.id}
-              className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 transition ${
-                editId === s.id
-                  ? 'border-2 border-amber-500/35 bg-amber-500/[0.06]'
-                  : 'border border-zinc-800/80 bg-[#0d0d12]'
-              }`}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-zinc-800/80 bg-[#0d0d12] px-4 py-3"
             >
               <div>
                 <div className="flex items-center gap-2">
@@ -248,11 +272,6 @@ export function SuscripcionesTab({
                   >
                     {s.nombre}
                   </span>
-                  {editId === s.id && (
-                    <span className="rounded-full border border-amber-500/25 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-300">
-                      Editando
-                    </span>
-                  )}
                   <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-[11px] text-zinc-300">
                     {s.frecuencia}
                   </span>
@@ -267,16 +286,19 @@ export function SuscripcionesTab({
                 <button
                   type="button"
                   onClick={() => {
-                    setEditId(s.id);
-                    setNombre(s.nombre);
-                    setMonto(centavosAInput(s.montoCentavos));
-                    setMoneda(s.moneda);
-                    setFrecuencia(s.frecuencia);
-                    setDia(String(s.diaRenovacion));
-                    if (s.mesRenovacion !== null) setMes(String(s.mesRenovacion));
-                    setEstado(s.estado);
+                    setEditing(s);
+                    setEditForm({
+                      nombre: s.nombre,
+                      monto: centavosAInput(s.montoCentavos),
+                      moneda: s.moneda,
+                      frecuencia: s.frecuencia,
+                      dia: String(s.diaRenovacion),
+                      mes: s.mesRenovacion !== null ? String(s.mesRenovacion) : '1',
+                      estado: s.estado,
+                    });
                   }}
                   className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                  title="Editar"
                 >
                   <Pencil className="h-4 w-4" />
                 </button>
@@ -297,6 +319,7 @@ export function SuscripcionesTab({
                     })
                   }
                   className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-red-400"
+                  title="Eliminar"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -305,6 +328,27 @@ export function SuscripcionesTab({
           ))
         )}
       </div>
+
+      <EditModal open={Boolean(editing)} title="Editar suscripción" onClose={() => setEditing(null)}>
+        <form onSubmit={updateSuscripcion} className="space-y-4">
+          <SubFields form={editForm} setForm={setEditForm} />
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setEditing(null)}
+              className="rounded-xl border border-zinc-800 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-900"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              className="neon-glow rounded-xl bg-purple-600 px-4 py-2 text-sm font-semibold text-white hover:bg-purple-500"
+            >
+              Guardar cambios
+            </button>
+          </div>
+        </form>
+      </EditModal>
     </div>
   );
 }

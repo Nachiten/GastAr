@@ -8,6 +8,7 @@ import {
   formatPeriodoLabel,
   parseMontoACentavos,
 } from '../../format';
+import { EditModal } from '../../components/EditModal';
 import type { PeriodoRow } from '../Dashboard';
 
 interface PeriodoExportTabProps {
@@ -106,90 +107,9 @@ export function PeriodoExportTab({
 
   return (
     <div className="space-y-4">
-      {/* Formulario de edición del período seleccionado */}
-      {editPeriodo && (
-        <form
-          onSubmit={savePeriodo}
-          className="space-y-4 rounded-2xl border-2 border-amber-500/35 bg-amber-500/[0.06] p-4"
-        >
-          <div className="flex items-center gap-2">
-            <h2 className="text-sm font-semibold text-zinc-100">
-              Editar {formatPeriodoLabel(editPeriodo)} ({editPeriodo})
-            </h2>
-            <span className="rounded-full border border-amber-500/25 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-300">
-              Editando
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div>
-              <label className="mb-1 block text-xs text-zinc-400">Saldo inicial (ARS)</label>
-              <input
-                type="text"
-                inputMode="decimal"
-                value={saldoInicial}
-                onChange={(e) => setSaldoInicial(formatMontoInput(e.target.value))}
-                className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-zinc-400">Sueldo (ARS)</label>
-              <input
-                type="text"
-                inputMode="decimal"
-                value={sueldo}
-                onChange={(e) => setSueldo(formatMontoInput(e.target.value))}
-                className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-zinc-400">
-                Presupuesto semanal objetivo
-              </label>
-              <input
-                type="text"
-                inputMode="decimal"
-                value={presupuesto}
-                onChange={(e) => setPresupuesto(formatMontoInput(e.target.value))}
-                className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
-              />
-            </div>
-          </div>
-
-          <label className="flex items-center gap-2 text-xs text-zinc-400">
-            <input
-              type="checkbox"
-              checked={cerrado}
-              onChange={(e) => setCerrado(e.target.checked)}
-              className="h-4 w-4 accent-purple-500"
-            />
-            Período cerrado (muestra saldo final sin dividir por cuartos)
-          </label>
-
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setEditPeriodo(null)}
-              className="rounded-xl border border-zinc-800 px-3.5 py-2 text-xs text-zinc-400 hover:bg-zinc-900"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              className="neon-glow rounded-xl bg-purple-600 px-4 py-2 text-sm font-semibold text-white hover:bg-purple-500"
-            >
-              Guardar cambios
-            </button>
-          </div>
-        </form>
-      )}
-
-      {/* Listado de todos los períodos agrupados por año (más nuevo a más viejo) */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-zinc-100">
-            Períodos ({periodos.length})
-          </h2>
+          <h2 className="text-sm font-semibold text-zinc-100">Períodos ({periodos.length})</h2>
           {anios.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
               {anios.map((anio) => (
@@ -212,16 +132,11 @@ export function PeriodoExportTab({
 
         <div className="space-y-2">
           {periodosDelAnio.map((p) => {
-            const isEditing = editPeriodo === p.periodo;
             const isSelected = periodoActual?.periodo === p.periodo;
             return (
               <div
                 key={p.periodo}
-                className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3 transition ${
-                  isEditing
-                    ? 'border-2 border-amber-500/35 bg-amber-500/[0.06]'
-                    : 'border border-zinc-800/80 bg-[#0d0d12]'
-                }`}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-800/80 bg-[#0d0d12] px-4 py-3"
               >
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -237,11 +152,6 @@ export function PeriodoExportTab({
                     {p.cerrado && (
                       <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-[10px] text-zinc-400">
                         Cerrado
-                      </span>
-                    )}
-                    {isEditing && (
-                      <span className="rounded-full border border-amber-500/25 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
-                        Editando
                       </span>
                     )}
                   </div>
@@ -299,7 +209,6 @@ export function PeriodoExportTab({
         </div>
       </div>
 
-      {/* Exportación global */}
       <div className="rounded-2xl border border-zinc-800/80 bg-[#0d0d12] p-4">
         <h2 className="text-sm font-semibold text-zinc-100">Exportación completa y backup</h2>
         <p className="mt-1 text-xs text-zinc-400">
@@ -324,6 +233,74 @@ export function PeriodoExportTab({
           </a>
         </div>
       </div>
+
+      <EditModal
+        open={Boolean(editPeriodo)}
+        title={editPeriodo ? `${formatPeriodoLabel(editPeriodo)} (${editPeriodo})` : 'Editar período'}
+        onClose={() => setEditPeriodo(null)}
+      >
+        <form onSubmit={savePeriodo} className="space-y-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+              <label className="mb-1 block text-xs text-zinc-400">Saldo inicial (ARS)</label>
+              <input
+                type="text"
+                inputMode="decimal"
+                autoFocus
+                value={saldoInicial}
+                onChange={(e) => setSaldoInicial(formatMontoInput(e.target.value))}
+                className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-zinc-400">Sueldo (ARS)</label>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={sueldo}
+                onChange={(e) => setSueldo(formatMontoInput(e.target.value))}
+                className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-zinc-400">Presup. semanal</label>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={presupuesto}
+                onChange={(e) => setPresupuesto(formatMontoInput(e.target.value))}
+                className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <label className="flex items-center gap-2 text-xs text-zinc-400">
+            <input
+              type="checkbox"
+              checked={cerrado}
+              onChange={(e) => setCerrado(e.target.checked)}
+              className="h-4 w-4 accent-purple-500"
+            />
+            Período cerrado (muestra saldo final sin dividir por cuartos)
+          </label>
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setEditPeriodo(null)}
+              className="rounded-xl border border-zinc-800 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-900"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              className="neon-glow rounded-xl bg-purple-600 px-4 py-2 text-sm font-semibold text-white hover:bg-purple-500"
+            >
+              Guardar cambios
+            </button>
+          </div>
+        </form>
+      </EditModal>
     </div>
   );
 }
