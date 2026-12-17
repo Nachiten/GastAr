@@ -183,6 +183,9 @@ export const periodosRoute = new Hono<AppEnv>()
     const userEmail = c.get('userEmail');
     const periodoParam = c.req.param('periodo');
     const body = c.req.valid('json');
+    if (Object.keys(body).length === 0) {
+      return c.json({ error: 'No se enviaron campos para actualizar' }, 400);
+    }
 
     const [updated] = await db
       .update(periodos)
@@ -462,14 +465,13 @@ export const periodosRoute = new Hono<AppEnv>()
       }
     }
 
-    if (generados.length > 0) {
+    // Insertar de a uno en el mismo batch atómico para respetar el límite de 100 parámetros por query de D1
+    for (const g of generados) {
       statements.push(
-        db.insert(gastos).values(
-          generados.map((g) => ({
-            userEmail,
-            ...g,
-          })),
-        ),
+        db.insert(gastos).values({
+          userEmail,
+          ...g,
+        }),
       );
     }
 

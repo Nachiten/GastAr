@@ -157,8 +157,12 @@ export function App() {
 
   function refreshCurrent() {
     if (!periodoSeleccionado) return;
-    void loadPeriodos(periodoSeleccionado);
-    void loadDashboard(periodoSeleccionado);
+    loadPeriodos(periodoSeleccionado).catch((err) =>
+      setError(err instanceof Error ? err.message : 'Error actualizando períodos'),
+    );
+    loadDashboard(periodoSeleccionado).catch((err) =>
+      setError(err instanceof Error ? err.message : 'Error actualizando dashboard'),
+    );
   }
 
   if (loadingInit) {
@@ -366,7 +370,9 @@ export function App() {
             periodoActual={dashData?.periodo ?? null}
             onRefreshDashboard={refreshCurrent}
             onPeriodoDeleted={() => {
-              void loadPeriodos();
+              loadPeriodos().catch((err) =>
+                setError(err instanceof Error ? err.message : 'Error recargando períodos'),
+              );
             }}
           />
         )}

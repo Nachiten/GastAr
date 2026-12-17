@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  anteriorPeriodo,
   calcularCuartosRestantes,
   calcularDashboard,
   cuartoDelDia,
@@ -30,8 +29,6 @@ describe('fechas y timezone Argentina', () => {
   it('navega correctamente entre períodos incluyendo cambio de año', () => {
     expect(siguientePeriodo('2026-12')).toBe('2027-01');
     expect(siguientePeriodo('2026-06')).toBe('2026-07');
-    expect(anteriorPeriodo('2026-01')).toBe('2025-12');
-    expect(anteriorPeriodo('2026-06')).toBe('2026-05');
   });
 });
 

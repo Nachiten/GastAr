@@ -1,0 +1,299 @@
+import { useState } from 'react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
+import type { FrecuenciaMaestro, TipoMaestro } from '../../../db/schema';
+import type { ReglaMaestroInput } from '../../../domain/recurrencia';
+import { client, readJsonOrThrow } from '../../api';
+import {
+  centavosAInput,
+  DIAS_SEMANA_ES,
+  formatArs,
+  parseMontoACentavos,
+} from '../../format';
+
+interface MaestroTabProps {
+  maestro: ReglaMaestroInput[];
+  onReload: () => Promise<void>;
+  onError: (msg: string | null) => void;
+  onNotice: (msg: string) => void;
+  onAskDelete: (opts: {
+    title: string;
+    description: string;
+    onConfirm: () => Promise<void>;
+  }) => void;
+}
+
+export function MaestroTab({
+  maestro,
+  onReload,
+  onError,
+  onNotice,
+  onAskDelete,
+}: MaestroTabProps) {
+  const [editId, setEditId] = useState<number | null>(null);
+  const [nombre, setNombre] = useState('');
+  const [monto, setMonto] = useState('');
+  const [categoria, setCategoria] = useState('');
+  const [tipo, setTipo] = useState<TipoMaestro>('fijo');
+  const [frecuencia, setFrecuencia] = useState<FrecuenciaMaestro>('mensual');
+  const [diaSemana, setDiaSemana] = useState('5');
+  const [diaMes, setDiaMes] = useState('10');
+  const [cantidad, setCantidad] = useState('2');
+
+  async function saveMaestro(e: React.FormEvent) {
+    e.preventDefault();
+    onError(null);
+    const montoCentavos = parseMontoACentavos(monto);
+    if (!nombre.trim() || montoCentavos === null) {
+      onError('Completá nombre y monto válido');
+      return;
+    }
+    const payload = {
+      nombre: nombre.trim(),
+      montoCentavos,
+      categoria: categoria.trim(),
+      tipo,
+      frecuencia,
+      diaSemana: frecuencia === 'semanal' ? Number(diaSemana) : null,
+      diaMes: frecuencia === 'mensual' ? Number(diaMes) : null,
+      cantidadMensual: frecuencia === 'cantidad_fija' ? Number(cantidad) : null,
+    };
+    try {
+      if (editId) {
+        const res = await client.api.config.maestro[':id'].$patch({
+          param: { id: String(editId) },
+          json: payload,
+        });
+        await readJsonOrThrow(res);
+      } else {
+        const res = await client.api.config.maestro.$post({ json: payload });
+        await readJsonOrThrow(res);
+      }
+      setEditId(null);
+      setNombre('');
+      setMonto('');
+      setCategoria('');
+      await onReload();
+      onNotice('Plantilla guardada');
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'Error guardando plantilla');
+    }
+  }
+
+  async function toggleActivo(m: ReglaMaestroInput) {
+    onError(null);
+    try {
+      const res = await client.api.config.maestro[':id'].$patch({
+        param: { id: String(m.id) },
+        json: { activo: !m.activo },
+      });
+      await readJsonOrThrow(res);
+      await onReload();
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'No se pudo actualizar la plantilla');
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <form
+        onSubmit={saveMaestro}
+        className="space-y-3 rounded-2xl border border-zinc-800/80 bg-[#0d0d12] p-4"
+      >
+        <h2 className="text-sm font-semibold text-zinc-100">
+          {editId ? 'Editar regla recurrente' : 'Nueva regla de Fijo o Servicio'}
+        </h2>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <input
+            type="text"
+            placeholder="Nombre (ej. Psico, Alquiler, Luz)"
+            value={nombre}
+            onChange={(e) => setNombre(e.target.value)}
+            className="rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+          />
+          <input
+            type="text"
+            inputMode="decimal"
+            placeholder="Monto base ARS"
+            value={monto}
+            onChange={(e) => setMonto(e.target.value)}
+            className="rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+          />
+          <input
+            type="text"
+            placeholder="Categoría (opcional)"
+            value={categoria}
+            onChange={(e) => setCategoria(e.target.value)}
+            className="rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <select
+            value={tipo}
+            onChange={(e) => setTipo(e.target.value as TipoMaestro)}
+            className="rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+          >
+            <option value="fijo">Fijo (monto exacto)</option>
+            <option value="servicio">Servicio (estimado mes ant.)</option>
+          </select>
+
+          <select
+            value={frecuencia}
+            onChange={(e) => setFrecuencia(e.target.value as FrecuenciaMaestro)}
+            className="rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+          >
+            <option value="mensual">Mensual (día del mes)</option>
+            <option value="semanal">Semanal (día de semana)</option>
+            <option value="cantidad_fija">Cantidad fija por mes</option>
+          </select>
+
+          {frecuencia === 'semanal' && (
+            <select
+              value={diaSemana}
+              onChange={(e) => setDiaSemana(e.target.value)}
+              className="rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+            >
+              {DIAS_SEMANA_ES.map((d, idx) => (
+                <option key={d} value={idx}>
+                  Todos los {d}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {frecuencia === 'mensual' && (
+            <input
+              type="number"
+              min={1}
+              max={31}
+              value={diaMes}
+              onChange={(e) => setDiaMes(e.target.value)}
+              placeholder="Día del mes (1–31)"
+              className="rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+            />
+          )}
+
+          {frecuencia === 'cantidad_fija' && (
+            <input
+              type="number"
+              min={1}
+              max={31}
+              value={cantidad}
+              onChange={(e) => setCantidad(e.target.value)}
+              placeholder="Veces por mes"
+              className="rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+            />
+          )}
+        </div>
+
+        <div className="flex justify-end gap-2">
+          {editId && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditId(null);
+                setNombre('');
+                setMonto('');
+                setCategoria('');
+              }}
+              className="rounded-xl border border-zinc-800 px-3 py-2 text-xs text-zinc-400"
+            >
+              Cancelar
+            </button>
+          )}
+          <button
+            type="submit"
+            className="neon-glow inline-flex items-center gap-1.5 rounded-xl bg-purple-600 px-4 py-2 text-sm font-semibold text-white hover:bg-purple-500"
+          >
+            <Plus className="h-4 w-4" />
+            {editId ? 'Guardar cambios' : 'Agregar plantilla'}
+          </button>
+        </div>
+      </form>
+
+      <div className="space-y-2">
+        {maestro.length === 0 ? (
+          <p className="rounded-2xl border border-zinc-800/80 bg-[#0d0d12] p-6 text-center text-xs text-zinc-500">
+            Sin plantillas en el maestro.
+          </p>
+        ) : (
+          maestro.map((m) => (
+            <div
+              key={m.id}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-zinc-800/80 bg-[#0d0d12] px-4 py-3"
+            >
+              <div>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`text-sm font-semibold ${
+                      m.activo ? 'text-zinc-100' : 'text-zinc-500 line-through'
+                    }`}
+                  >
+                    {m.nombre}
+                  </span>
+                  <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-[11px] text-zinc-300">
+                    {m.tipo}
+                  </span>
+                </div>
+                <p className="text-xs text-zinc-500">
+                  {formatArs(m.montoCentavos)} ·{' '}
+                  {m.frecuencia === 'semanal'
+                    ? `Semanal (${DIAS_SEMANA_ES[m.diaSemana ?? 0]})`
+                    : m.frecuencia === 'mensual'
+                      ? `Mensual (día ${m.diaMes})`
+                      : `${m.cantidadMensual}× por mes`}
+                  {m.categoria ? ` · ${m.categoria}` : ''}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void toggleActivo(m)}
+                  className="rounded-lg border border-zinc-800 px-2.5 py-1 text-xs text-zinc-300 hover:bg-zinc-900"
+                >
+                  {m.activo ? 'Pausar' : 'Activar'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditId(m.id);
+                    setNombre(m.nombre);
+                    setMonto(centavosAInput(m.montoCentavos));
+                    setCategoria(m.categoria);
+                    setTipo(m.tipo);
+                    setFrecuencia(m.frecuencia);
+                    if (m.diaSemana !== null) setDiaSemana(String(m.diaSemana));
+                    if (m.diaMes !== null) setDiaMes(String(m.diaMes));
+                    if (m.cantidadMensual !== null) setCantidad(String(m.cantidadMensual));
+                  }}
+                  className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                >
+                  <Pencil className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onAskDelete({
+                      title: 'Eliminar plantilla',
+                      description: `¿Seguro que querés eliminar "${m.nombre}" del maestro? Los gastos ya generados no se borrarán.`,
+                      onConfirm: async () => {
+                        const res = await client.api.config.maestro[':id'].$delete({
+                          param: { id: String(m.id) },
+                        });
+                        await readJsonOrThrow(res);
+                        await onReload();
+                      },
+                    })
+                  }
+                  className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-red-400"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}

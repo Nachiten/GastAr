@@ -39,8 +39,12 @@ export function parseMontoACentavos(raw: string): number | null {
   const hasDot = normalized.includes('.');
 
   if (hasComma && hasDot) {
-    // Formato AR: 45.000,50 -> quitar puntos de miles y pasar coma a punto decimal
-    normalized = normalized.replace(/\./g, '').replace(',', '.');
+    // El último separador define el decimal (soporta AR "45.000,50" y US "1,250.00")
+    if (normalized.lastIndexOf(',') > normalized.lastIndexOf('.')) {
+      normalized = normalized.replace(/\./g, '').replace(',', '.');
+    } else {
+      normalized = normalized.replace(/,/g, '');
+    }
   } else if (hasComma) {
     // 45000,50 -> 45000.50
     normalized = normalized.replace(',', '.');

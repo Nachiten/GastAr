@@ -93,9 +93,12 @@ const actualizarSuscripcionSchema = z.object({
   mesRenovacion: z.number().int().min(1).max(12).nullable().optional(),
 });
 
+const periodoRegex = /^\d{4}-(0[1-9]|1[0-2])$/;
+
 function csvCell(value: string | number | boolean | null | undefined): string {
   const str = value === null || value === undefined ? '' : String(value);
-  const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  const isPlainNumber = /^-?\d+(\.\d+)?$/.test(str);
+  const safe = !isPlainNumber && /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
   if (/[",\n\r]/.test(safe)) {
     return `"${safe.replace(/"/g, '""')}"`;
   }
@@ -146,6 +149,9 @@ export const configRoute = new Hono<AppEnv>()
     const id = Number(c.req.param('id'));
     if (!Number.isInteger(id) || id <= 0) return c.json({ error: 'ID inválido' }, 400);
     const body = c.req.valid('json');
+    if (Object.keys(body).length === 0) {
+      return c.json({ error: 'No se enviaron campos para actualizar' }, 400);
+    }
 
     try {
       const [updated] = await db
@@ -221,13 +227,38 @@ export const configRoute = new Hono<AppEnv>()
     const id = Number(c.req.param('id'));
     if (!Number.isInteger(id) || id <= 0) return c.json({ error: 'ID inválido' }, 400);
     const body = c.req.valid('json');
+    if (Object.keys(body).length === 0) {
+      return c.json({ error: 'No se enviaron campos para actualizar' }, 400);
+    }
+
+    const existente = await db
+      .select()
+      .from(gastosFijosMaestro)
+      .where(and(eq(gastosFijosMaestro.id, id), eq(gastosFijosMaestro.userEmail, userEmail)))
+      .get();
+    if (!existente) return c.json({ error: 'Regla no encontrada' }, 404);
+
+    const mergedFrecuencia = body.frecuencia ?? existente.frecuencia;
+    const mergedDiaSemana = body.diaSemana !== undefined ? body.diaSemana : existente.diaSemana;
+    const mergedDiaMes = body.diaMes !== undefined ? body.diaMes : existente.diaMes;
+    const mergedCantidad =
+      body.cantidadMensual !== undefined ? body.cantidadMensual : existente.cantidadMensual;
+
+    if (mergedFrecuencia === 'semanal' && mergedDiaSemana === null) {
+      return c.json({ error: 'diaSemana es obligatorio para frecuencia semanal' }, 400);
+    }
+    if (mergedFrecuencia === 'mensual' && mergedDiaMes === null) {
+      return c.json({ error: 'diaMes es obligatorio para frecuencia mensual' }, 400);
+    }
+    if (mergedFrecuencia === 'cantidad_fija' && mergedCantidad === null) {
+      return c.json({ error: 'cantidadMensual es obligatorio para frecuencia cantidad_fija' }, 400);
+    }
 
     const [updated] = await db
       .update(gastosFijosMaestro)
       .set(body)
       .where(and(eq(gastosFijosMaestro.id, id), eq(gastosFijosMaestro.userEmail, userEmail)))
       .returning();
-    if (!updated) return c.json({ error: 'Regla no encontrada' }, 404);
     return c.json({ item: updated });
   })
   .delete('/maestro/:id', async (c) => {
@@ -271,13 +302,29 @@ export const configRoute = new Hono<AppEnv>()
     const id = Number(c.req.param('id'));
     if (!Number.isInteger(id) || id <= 0) return c.json({ error: 'ID inválido' }, 400);
     const body = c.req.valid('json');
+    if (Object.keys(body).length === 0) {
+      return c.json({ error: 'No se enviaron campos para actualizar' }, 400);
+    }
+
+    const existente = await db
+      .select()
+      .from(suscripciones)
+      .where(and(eq(suscripciones.id, id), eq(suscripciones.userEmail, userEmail)))
+      .get();
+    if (!existente) return c.json({ error: 'Suscripción no encontrada' }, 404);
+
+    const mergedFrecuencia = body.frecuencia ?? existente.frecuencia;
+    const mergedMes =
+      body.mesRenovacion !== undefined ? body.mesRenovacion : existente.mesRenovacion;
+    if (mergedFrecuencia === 'anual' && mergedMes === null) {
+      return c.json({ error: 'mesRenovacion es obligatorio para suscripción anual' }, 400);
+    }
 
     const [updated] = await db
       .update(suscripciones)
       .set(body)
       .where(and(eq(suscripciones.id, id), eq(suscripciones.userEmail, userEmail)))
       .returning();
-    if (!updated) return c.json({ error: 'Suscripción no encontrada' }, 404);
     return c.json({ suscripcion: updated });
   })
   .delete('/suscripciones/:id', async (c) => {
@@ -300,37 +347,25 @@ export const configRoute = new Hono<AppEnv>()
     const userEmail = c.get('userEmail');
     const format = c.req.query('format') === 'csv' ? 'csv' : 'json';
     const periodoParam = c.req.query('periodo');
+    if (periodoParam !== undefined && !periodoRegex.test(periodoParam)) {
+      return c.json({ error: 'Formato de período inválido (YYYY-MM)' }, 400);
+    }
 
-    const [periodosList, tarjetasList, gastosList, saldosList, maestroList, suscripcionesList] =
-      await Promise.all([
-        db
-          .select()
-          .from(periodos)
-          .where(eq(periodos.userEmail, userEmail))
-          .orderBy(desc(periodos.periodo)),
-        db.select().from(tarjetas).where(eq(tarjetas.userEmail, userEmail)),
-        db
-          .select()
-          .from(gastos)
-          .where(
-            periodoParam
-              ? and(eq(gastos.userEmail, userEmail), eq(gastos.periodo, periodoParam))
-              : eq(gastos.userEmail, userEmail),
-          )
-          .orderBy(desc(gastos.periodo), asc(gastos.dia), asc(gastos.id)),
-        db
-          .select()
-          .from(saldosReales)
-          .where(
-            periodoParam
-              ? and(eq(saldosReales.userEmail, userEmail), eq(saldosReales.periodo, periodoParam))
-              : eq(saldosReales.userEmail, userEmail),
-          ),
-        db.select().from(gastosFijosMaestro).where(eq(gastosFijosMaestro.userEmail, userEmail)),
-        db.select().from(suscripciones).where(eq(suscripciones.userEmail, userEmail)),
-      ]);
+    const gastosQuery = db
+      .select()
+      .from(gastos)
+      .where(
+        periodoParam
+          ? and(eq(gastos.userEmail, userEmail), eq(gastos.periodo, periodoParam))
+          : eq(gastos.userEmail, userEmail),
+      )
+      .orderBy(desc(gastos.periodo), asc(gastos.dia), asc(gastos.id));
+
+    const tarjetasQuery = db.select().from(tarjetas).where(eq(tarjetas.userEmail, userEmail));
+    const suffix = periodoParam ? `-${periodoParam}` : '';
 
     if (format === 'csv') {
+      const [tarjetasList, gastosList] = await Promise.all([tarjetasQuery, gastosQuery]);
       const tarjetasMap = new Map(tarjetasList.map((t) => [t.id, t.nombre]));
       const header = [
         'periodo',
@@ -369,7 +404,6 @@ export const configRoute = new Hono<AppEnv>()
       });
 
       const csv = `\uFEFF${[header, ...rows].join('\n')}\n`;
-      const suffix = periodoParam ? `-${periodoParam}` : '';
       return new Response(csv, {
         headers: {
           'Content-Type': 'text/csv; charset=utf-8',
@@ -377,6 +411,27 @@ export const configRoute = new Hono<AppEnv>()
         },
       });
     }
+
+    const [periodosList, tarjetasList, gastosList, saldosList, maestroList, suscripcionesList] =
+      await Promise.all([
+        db
+          .select()
+          .from(periodos)
+          .where(eq(periodos.userEmail, userEmail))
+          .orderBy(desc(periodos.periodo)),
+        tarjetasQuery,
+        gastosQuery,
+        db
+          .select()
+          .from(saldosReales)
+          .where(
+            periodoParam
+              ? and(eq(saldosReales.userEmail, userEmail), eq(saldosReales.periodo, periodoParam))
+              : eq(saldosReales.userEmail, userEmail),
+          ),
+        db.select().from(gastosFijosMaestro).where(eq(gastosFijosMaestro.userEmail, userEmail)),
+        db.select().from(suscripciones).where(eq(suscripciones.userEmail, userEmail)),
+      ]);
 
     const payload = {
       exportedAt: new Date().toISOString(),
@@ -388,7 +443,6 @@ export const configRoute = new Hono<AppEnv>()
       maestro: maestroList,
       suscripciones: suscripcionesList,
     };
-    const suffix = periodoParam ? `-${periodoParam}` : '';
     return new Response(JSON.stringify(payload, null, 2), {
       headers: {
         'Content-Type': 'application/json; charset=utf-8',

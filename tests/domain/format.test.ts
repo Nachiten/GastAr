@@ -18,6 +18,8 @@ describe('formateo y parseo de montos (es-AR)', () => {
     expect(parseMontoACentavos('45000')).toBe(45_000_00);
     expect(parseMontoACentavos('45.000')).toBe(45_000_00);
     expect(parseMontoACentavos('45.000,50')).toBe(45_000_50);
+    expect(parseMontoACentavos('1,250.00')).toBe(1_250_00);
+    expect(parseMontoACentavos('-1,250.50')).toBe(-1_250_50);
     expect(parseMontoACentavos('12,5')).toBe(12_50);
     expect(parseMontoACentavos('12.50')).toBe(12_50);
     expect(parseMontoACentavos('-10.500,25')).toBe(-10_500_25);

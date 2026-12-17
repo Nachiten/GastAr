@@ -133,13 +133,6 @@ export function siguientePeriodo(periodo: string): string {
   return `${nextYear}-${String(nextMonth).padStart(2, '0')}`;
 }
 
-export function anteriorPeriodo(periodo: string): string {
-  const { year, month } = parsePeriodo(periodo);
-  const prevMonth = month === 1 ? 12 : month - 1;
-  const prevYear = month === 1 ? year - 1 : year;
-  return `${prevYear}-${String(prevMonth).padStart(2, '0')}`;
-}
-
 /** Cuarto fijo del mes: Q1 (1–8), Q2 (9–16), Q3 (17–24), Q4 (25–fin). */
 export function cuartoDelDia(diaNumero: number): 1 | 2 | 3 | 4 {
   if (diaNumero <= 8) return 1;

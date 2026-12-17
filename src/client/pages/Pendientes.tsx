@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Check, CheckCheck, CreditCard, Pencil, Trash2 } from 'lucide-react';
 import type { GastoInput, TarjetaInput } from '../../domain/presupuesto';
 import { client, readJsonOrThrow } from '../api';
@@ -40,6 +40,13 @@ export function Pendientes({
   // Borrado con confirmación explícita
   const [toDelete, setToDelete] = useState<GastoInput | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setBatchTarjetaId('all');
+    setPayingId(null);
+    setError(null);
+  }, [periodo]);
 
   const tarjetasMap = useMemo(() => new Map(tarjetas.map((t) => [t.id, t])), [tarjetas]);
 
@@ -57,8 +64,12 @@ export function Pendientes({
   );
 
   async function confirmPay(gasto: GastoInput) {
+    setError(null);
     const montoCentavos = parseMontoACentavos(payMonto);
-    if (montoCentavos === null) return;
+    if (montoCentavos === null) {
+      setError('Ingresá un monto válido para confirmar el pago');
+      return;
+    }
     setSubmittingId(gasto.id);
     try {
       const res = await client.api.gastos[':id'].pagar.$post({
@@ -71,12 +82,15 @@ export function Pendientes({
       await readJsonOrThrow(res);
       setPayingId(null);
       onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo marcar como pagado');
     } finally {
       setSubmittingId(null);
     }
   }
 
   async function quickOneTapPay(gasto: GastoInput) {
+    setError(null);
     setSubmittingId(gasto.id);
     try {
       const res = await client.api.gastos[':id'].pagar.$post({
@@ -85,12 +99,15 @@ export function Pendientes({
       });
       await readJsonOrThrow(res);
       onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo marcar como pagado');
     } finally {
       setSubmittingId(null);
     }
   }
 
   async function handleBatchPayTarjetas() {
+    setError(null);
     setBatchLoading(true);
     try {
       const res = await client.api.gastos['pagar-tarjetas-lote'].$post({
@@ -101,7 +118,10 @@ export function Pendientes({
         },
       });
       await readJsonOrThrow(res);
+      setBatchTarjetaId('all');
       onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudieron pagar las tarjetas');
     } finally {
       setBatchLoading(false);
     }
@@ -161,6 +181,12 @@ export function Pendientes({
           </div>
         )}
       </div>
+
+      {error && (
+        <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2 text-xs text-red-400">
+          {error}
+        </p>
+      )}
 
       {pendientes.length === 0 ? (
         <div className="rounded-2xl border border-zinc-800/80 bg-[#0d0d12] p-10 text-center">
@@ -329,6 +355,7 @@ export function Pendientes({
         onCancel={() => setToDelete(null)}
         onConfirm={async () => {
           if (!toDelete) return;
+          setError(null);
           setDeleting(true);
           try {
             const res = await client.api.gastos[':id'].$delete({
@@ -337,6 +364,9 @@ export function Pendientes({
             await readJsonOrThrow(res);
             setToDelete(null);
             onRefresh();
+          } catch (err) {
+            setError(err instanceof Error ? err.message : 'No se pudo eliminar el pendiente');
+            setToDelete(null);
           } finally {
             setDeleting(false);
           }

@@ -180,6 +180,9 @@ export const gastosRoute = new Hono<AppEnv>()
       return c.json({ error: 'ID inválido' }, 400);
     }
     const body = c.req.valid('json');
+    if (Object.keys(body).length === 0) {
+      return c.json({ error: 'No se enviaron campos para actualizar' }, 400);
+    }
 
     const existente = await db
       .select()
@@ -229,9 +232,14 @@ export const gastosRoute = new Hono<AppEnv>()
       }
     }
 
+    const updates =
+      body.estado === 'ejecutado' && body.esEstimado === undefined
+        ? { ...body, esEstimado: false }
+        : body;
+
     const [actualizado] = await db
       .update(gastos)
-      .set(body)
+      .set(updates)
       .where(and(eq(gastos.id, id), eq(gastos.userEmail, userEmail)))
       .returning();
 

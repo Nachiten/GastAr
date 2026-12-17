@@ -484,4 +484,65 @@ describe('API Hono + D1 (integración)', () => {
       expect(dashDic.periodo.cerrado).toBe(false);
     });
   });
+
+  describe('regresiones PATCH y exportación CSV', () => {
+    it('rechaza PATCH vacío con 400, limpia esEstimado al pasar a ejecutado y exporta negativos numéricos en CSV', async () => {
+      await req('/api/periodos', {
+        method: 'POST',
+        body: { periodo: '2026-12', saldoInicialCentavos: 0, sueldoCentavos: 500_000_00 },
+      });
+
+      const emptyPatchPeriodo = await req('/api/periodos/2026-12', {
+        method: 'PATCH',
+        body: {},
+      });
+      expect(emptyPatchPeriodo.status).toBe(400);
+
+      // Servicio estimado pasa a ejecutado vía PATCH -> esEstimado pasa a false
+      const gServRes = await req('/api/gastos', {
+        method: 'POST',
+        body: {
+          periodo: '2026-12',
+          precioCentavos: 30_000_00,
+          descripcion: 'Luz',
+          tipo: 'servicio',
+          estado: 'pendiente',
+          esEstimado: true,
+        },
+      });
+      const { gasto: gServ } = (await gServRes.json()) as { gasto: { id: number } };
+
+      const patchExec = await req(`/api/gastos/${gServ.id}`, {
+        method: 'PATCH',
+        body: { estado: 'ejecutado', precioCentavos: 32_000_00 },
+      });
+      expect(patchExec.status).toBe(200);
+      const { gasto: updatedServ } = (await patchExec.json()) as {
+        gasto: { esEstimado: boolean; estado: string };
+      };
+      expect(updatedServ.estado).toBe('ejecutado');
+      expect(updatedServ.esEstimado).toBe(false);
+
+      // Gasto negativo (rendimiento) + fórmula maliciosa en descripción para CSV
+      await req('/api/gastos', {
+        method: 'POST',
+        body: {
+          periodo: '2026-12',
+          precioCentavos: -10_000_00,
+          descripcion: '=HYPERLINK("bad")',
+          tipo: 'variable',
+          estado: 'ejecutado',
+        },
+      });
+
+      const badExport = await req('/api/config/export?format=csv&periodo=2026-12"evil');
+      expect(badExport.status).toBe(400);
+
+      const csvRes = await req('/api/config/export?format=csv&periodo=2026-12');
+      expect(csvRes.status).toBe(200);
+      const csvText = await csvRes.text();
+      expect(csvText).toContain(',-10000.00,ARS,');
+      expect(csvText).toContain('"\'=HYPERLINK(""bad"")"');
+    });
+  });
 });

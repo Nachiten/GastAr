@@ -31,10 +31,10 @@ function decodeJsonPart<T>(part: string): T {
   return JSON.parse(new TextDecoder().decode(bytes)) as T;
 }
 
-async function getJwks(teamDomain: string): Promise<JwkKey[]> {
+async function getJwks(teamDomain: string, forceRefresh = false): Promise<JwkKey[]> {
   const now = Date.now();
   const cached = jwksCache.get(teamDomain);
-  if (cached && cached.expiresAt > now) {
+  if (!forceRefresh && cached && cached.expiresAt > now) {
     return cached.keys;
   }
 
@@ -87,8 +87,17 @@ export async function verifyCloudflareAccessJwt(
     throw new Error('ISS inválido');
   }
 
-  const keys = await getJwks(normalizedDomain);
-  const jwk = keys.find((k) => k.kid === header.kid);
+  if (!header.kid) {
+    throw new Error('Header kid ausente en JWT');
+  }
+
+  let keys = await getJwks(normalizedDomain);
+  let jwk = keys.find((k) => k.kid === header.kid);
+  if (!jwk) {
+    // Reintentar una vez refrescando JWKS ante rotación de claves de Cloudflare
+    keys = await getJwks(normalizedDomain, true);
+    jwk = keys.find((k) => k.kid === header.kid);
+  }
   if (!jwk) {
     throw new Error('Clave pública no encontrada');
   }

@@ -92,6 +92,7 @@ export function Dashboard({
     onConfirm: () => Promise<void>;
   } | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const filtroLower = filtro.trim().toLowerCase();
 
@@ -114,8 +115,12 @@ export function Dashboard({
   }, [saldosReales]);
 
   async function saveSaldoReal(cuenta: string, montoStr: string) {
+    setError(null);
     const montoCentavos = parseMontoACentavos(montoStr);
-    if (montoCentavos === null || !cuenta.trim()) return;
+    if (montoCentavos === null || !cuenta.trim()) {
+      setError('Ingresá cuenta y monto válido para conciliar');
+      return;
+    }
     setSavingSaldo(true);
     try {
       const res = await client.api.periodos[':periodo']['saldos-reales'].$put({
@@ -127,18 +132,25 @@ export function Dashboard({
       setNuevaCuenta('');
       setNuevoMonto('');
       onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo guardar el saldo real');
     } finally {
       setSavingSaldo(false);
     }
   }
 
   async function handleQuickPay(gasto: GastoInput) {
-    const res = await client.api.gastos[':id'].pagar.$post({
-      param: { id: String(gasto.id) },
-      json: {},
-    });
-    await readJsonOrThrow(res);
-    onRefresh();
+    setError(null);
+    try {
+      const res = await client.api.gastos[':id'].pagar.$post({
+        param: { id: String(gasto.id) },
+        json: {},
+      });
+      await readJsonOrThrow(res);
+      onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo marcar como pagado');
+    }
   }
 
   function askDeleteGasto(gasto: GastoInput) {
@@ -201,6 +213,12 @@ export function Dashboard({
           Iniciar nuevo mes
         </button>
       </div>
+
+      {error && (
+        <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2 text-xs text-red-400">
+          {error}
+        </p>
+      )}
 
       {/* KPIs principales */}
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -641,9 +659,13 @@ export function Dashboard({
         onCancel={() => setConfirmDelete(null)}
         onConfirm={async () => {
           if (!confirmDelete) return;
+          setError(null);
           setDeleting(true);
           try {
             await confirmDelete.onConfirm();
+            setConfirmDelete(null);
+          } catch (err) {
+            setError(err instanceof Error ? err.message : 'Error al eliminar');
             setConfirmDelete(null);
           } finally {
             setDeleting(false);
