@@ -75,6 +75,9 @@ export function QuickAddModal({
 
   const esTarjeta = tipo === 'tarjeta' || tipo === 'tarjeta_usd';
 
+  const tarjetasActivasRef = useRef(tarjetasActivas);
+  tarjetasActivasRef.current = tarjetasActivas;
+
   useEffect(() => {
     if (!open) return;
     setError(null);
@@ -101,12 +104,12 @@ export function QuickAddModal({
       setFormaPago('MP');
       setTipo('variable');
       setEstado('ejecutado');
-      setTarjetaId(tarjetasActivas[0] ? String(tarjetasActivas[0].id) : '');
+      setTarjetaId(tarjetasActivasRef.current[0] ? String(tarjetasActivasRef.current[0].id) : '');
       setCuotaActual('');
       setCuotaTotal('');
     }
     requestAnimationFrame(() => montoRef.current?.focus());
-  }, [open, editingGasto, hoy, periodo, tarjetasActivas]);
+  }, [open, editingGasto, hoy, periodo]);
 
   useEffect(() => {
     if (!open) return;
