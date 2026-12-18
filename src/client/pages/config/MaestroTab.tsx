@@ -19,6 +19,7 @@ interface PreviewGenerar {
   totalCount: number;
   aGenerarCount: number;
   yaExistentesCount: number;
+  pasadosCount: number;
   items: GastoPendienteGenerado[];
 }
 
@@ -494,10 +495,15 @@ export function MaestroTab({
                     </p>
                   </div>
                   <div className="rounded-xl border border-zinc-800 bg-[#09090b] p-2.5">
-                    <p className="text-[11px] text-zinc-400">Ya existentes</p>
+                    <p className="text-[11px] text-zinc-400">Existentes + pasados</p>
                     <p className="mt-0.5 text-lg font-bold text-zinc-300">
-                      {previewData.yaExistentesCount}
+                      {previewData.yaExistentesCount + previewData.pasadosCount}
                     </p>
+                    {(previewData.yaExistentesCount > 0 || previewData.pasadosCount > 0) && (
+                      <p className="text-[10px] text-zinc-500">
+                        {previewData.yaExistentesCount} exist. · {previewData.pasadosCount} pas.
+                      </p>
+                    )}
                   </div>
                 </div>
 
