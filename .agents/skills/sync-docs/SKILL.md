@@ -1,9 +1,9 @@
 ---
 name: sync-docs
 description: >-
-  Use this skill whenever adding a feature, changing domain/UI/API/DB behavior,
-  promoting items from inbox/, or auditing specs/spec-*.md in GastAr, keeping
-  specs and code bidirectionally aligned.
+  Use this skill whenever adding a feature, changing domain rules, API/DB
+  contracts, or key UI flows, promoting items from inbox/, or auditing
+  specs/spec-*.md in GastAr, keeping specs and code bidirectionally aligned.
 ---
 
 # GastAr Spec & Documentation Sync
@@ -30,8 +30,10 @@ Flujo habitual: `inbox/` → `draft` → `active` → `deprecated` (y opcionalme
 ## Estructura de documentación
 
 - `specs/spec-<tema>.md`: specs vivos (`active`, `draft` o `deprecated`).
-- `specs/archive/`: planes históricos o listas cerradas (no se editan ni se toman como fuente de verdad).
+- `specs/archive/`: planes históricos, auditorías o lotes de fixes cerrados (no se editan ni se toman como fuente de verdad).
 - `inbox/`: buzón libre de ideas crudas, notas y borradores (sin plantilla; se borran o archivan al promoverlos a una spec o descartarlos).
+
+**Specs temporales de auditoría o lotes de fixes**: pueden vivir en `specs/` como `status: draft` mientras se ejecutan. Al cerrarse, absorber los cambios de comportamiento vigentes en la spec de subsistema correspondiente (`specs/spec-*.md`) y mover el archivo del lote a `specs/archive/` en lugar de pasarlo a `active`.
 
 ## Plantilla obligatoria (`specs/spec-<tema>.md`)
 
@@ -85,18 +87,10 @@ Reglas de estilo:
 3. **Actualizar y validar**
    - Editar solo las specs afectadas, actualizando `updated: YYYY-MM-DD`, `status:` y la lista `code:`.
    - Si el cambio salió de `inbox/`, borrar o limpiar ese ítem del inbox.
-   - Si se modificó `code:` (o durante una auditoría completa), verificar que todos los paths en `code:` de todas las `specs/spec-*.md` existan en disco:
-     ```powershell
-     Get-ChildItem "specs\spec-*.md" | ForEach-Object {
-       $inCode = $false
-       foreach ($line in (Get-Content $_.FullName)) {
-         if ($line -match '^code:') { $inCode = $true; continue }
-         if ($inCode -and $line -match '^\s*-\s+(.+)$') {
-           $p = $Matches[1].Trim()
-           if (-not (Test-Path $p)) { Write-Output "MISSING in $($_.Name): $p" }
-         } elseif ($inCode -and $line -notmatch '^\s') { $inCode = $false }
-       }
-     }
+   - Si se cerró una spec temporal de auditoría o lote de fixes, reflejar los cambios resultantes en las specs de subsistema afectadas y mover el lote a `specs/archive/`.
+   - Ejecutar el validador [validate-specs.mjs](./scripts/validate-specs.mjs) para verificar frontmatter (`status`, `updated`, `code`) y existencia en disco de todos los paths en `code:` de todas las `specs/spec-*.md`:
+     ```bash
+     node .agents/skills/sync-docs/scripts/validate-specs.mjs
      ```
    - Verificar que no queden links rotos hacia `specs/` en el repo.
 
