@@ -11,6 +11,7 @@ code:
   - src/client/pages/Pendientes.tsx
   - src/client/pages/Config.tsx
   - src/client/pages/config/MaestroTab.tsx
+  - src/client/pages/config/FormasPagoTab.tsx
   - src/client/pages/config/PeriodoExportTab.tsx
   - src/client/pages/config/TemplatesTab.tsx
   - src/client/components/QuickAddModal.tsx
@@ -33,7 +34,7 @@ Especificación funcional unificada de **GastAr** (merge de v1 y v2, prevalecien
 - Solo se registran entradas y salidas reales del patrimonio en ARS. Los rendimientos diarios (MP/PP), reintegros (ej. transferencia de Ary/papá por su parte de la tarjeta) y ventas de USD se cargan como gastos con **monto negativo**. Las compras de USD con pesos se cargan como gasto `unico` positivo en ARS.
 - **Límite de montos:** Tope de `±99.999.999.999,99` (`MAX_MONTO_CENTAVOS = 9_999_999_999_999`, 11 dígitos enteros) validado en UI y API.
 - **Consumos en USD (`tarjeta_usd`):** son **estrictamente informativos** en v1 (se pagan con USD de cuentas no trackeadas). Guardan centavos de USD y quedan **excluidos** de `Saldo Teórico`, `Saldo utilizable`, `pendientesArsCentavos` y toda suma en ARS.
-- **Conciliación manual de saldos:** El usuario ingresa el saldo real actual de cada cuenta en ARS (`Santander`, `MP`, `PP`, `Efectivo`, etc.) vía `PUT /api/periodos/:periodo/saldos-reales` y el sistema calcula en tiempo real:
+- **Conciliación manual de saldos:** El panel lista siempre todas las cuentas del ABM de `Formas de pago` (en `$ 0` cuando aún no se cargó valor en el período; cualquier cuenta histórica ya borrada del ABM sigue visible con opción de eliminar). Al hacer clic en el monto de una cuenta se edita inline vía `PUT /api/periodos/:periodo/saldos-reales` y el sistema calcula en tiempo real:
   - `Saldo Teórico` = `Saldo inicial` + `Sueldo` − `Σ Gastos ejecutados en ARS` (excluye `pendiente` y excluye `tarjeta_usd`).
   - `Error de cálculo` = `Σ Saldos Reales` − `Saldo Teórico`.
 
@@ -43,7 +44,7 @@ Todo movimiento vive en la misma tabla filtrado por `user_email` y `periodo` (`Y
 - `dia`: fecha exacta de ejecución o estimada (`YYYY-MM-DD`, opcional en pendientes `cantidad_fija`; al crearse/pasar a `ejecutado` sin fecha toma `hoyArgentina()` en timezone `America/Argentina/Buenos_Aires`).
 - `descripcion`: texto libre o generado (ej. `"Psico 4/12"`, `"Café"`, `"SUBE"`).
 - `categoria`: seleccionable desde el ABM de `Categorías` (`Config > Categorías`) y autocompletable según historial reciente (`categoriasSugeridas`, últimos 300 gastos del usuario).
-- `forma_pago`: default **`MP`** al crear cualquier gasto o pendiente; editable en cualquier momento (`MP`, `PP`, `Santander`, `Efectivo`, etc.).
+- `forma_pago`: seleccionable vía `<select>` desde el ABM de `Formas de pago` (`Config > Formas de pago`, compartido con la conciliación de saldos, templates de carga rápida y pagos en `Pendientes`), precargado automáticamente por usuario con `Efectivo`, `Santander`, `MP`, `PP`. Default **`MP`** al crear gastos o pendientes; valores históricos borrados del ABM se preservan como opción al editar.
 - `tipo`: `fijo | unico | variable | servicio | tarjeta | tarjeta_usd`.
 - `tarjeta_id`: referencia a `tarjetas` (obligatoria si `tipo` es `tarjeta | tarjeta_usd`, nula en el resto; validada en creación y edición).
 - `estado`: `pendiente | ejecutado`.
@@ -74,10 +75,10 @@ Todo movimiento vive en la misma tabla filtrado por `user_email` y `periodo` (`Y
   - **Editar** fecha, monto o cualquier campo.
   - **Cancelar / Eliminar** (con confirmación) sin modificar la plantilla maestra.
 - **Configuración (`Config`):**
-  - Tabs ordenadas por frecuencia de uso: `Fijos y Servicios` (default), `Suscripciones`, `Carga rápida`, `Categorías`, `Tarjetas`, `Períodos y Export`.
+  - Tabs ordenadas por frecuencia de uso: `Fijos y Servicios` (default), `Suscripciones`, `Carga rápida`, `Categorías`, `Formas de pago`, `Tarjetas`, `Períodos y Export`.
   - Todas las ediciones de entidades en `Config` abren un **`EditModal`** dedicado (en lugar de formularios inline).
   - **`Períodos y Export`:** Lista todos los períodos agrupados por año (más recientes primero), permite editar/cerrar/borrar períodos y exportar backup completo `.json` o tabla de gastos `.csv` (con protección contra CSV injection y filtro opcional por período).
-- **Control manual total + confirmación obligatoria al borrar:** Cualquier entidad (gastos `pendiente` o `ejecutado`, consumos de tarjeta, tarjetas, categorías, templates, saldos reales, períodos, maestro de fijos/servicios y suscripciones) siempre se puede crear, editar y borrar manualmente. Toda acción de borrado exige **confirmación explícita** previa (`ConfirmDialog`).
+- **Control manual total + confirmación obligatoria al borrar:** Cualquier entidad (gastos `pendiente` o `ejecutado`, consumos de tarjeta, tarjetas, categorías, formas de pago, templates, saldos reales, períodos, maestro de fijos/servicios y suscripciones) siempre se puede crear, editar y borrar manualmente. Toda acción de borrado exige **confirmación explícita** previa (`ConfirmDialog`).
 - **PWA responsive:** Cómoda tanto en PC (cierre de mes, carga continua, análisis) como en celular (FAB `+`, navegación inferior fija, tildar pendientes).
 
 ### 4. Tabla Maestra de Gastos Fijos y Servicios
@@ -135,11 +136,12 @@ Al crear el período `YYYY-MM` siguiente (`NewMonthModal` + `GET /api/periodos/:
 | `src/domain/recurrencia.ts` | Generador de pendientes (`semanal`, `mensual`, `cantidad_fija`) desde el maestro de fijos y servicios. |
 | `src/server/routes/gastos.ts` | Endpoints Hono para CRUD de gastos, invariantes de tarjeta/cuotas, `pagar` individual y `pagar-tarjetas-lote`. |
 | `src/server/routes/periodos.ts` | Endpoints Hono para períodos, dashboard consolidado, saldos reales, preview/inicio atómico de mes y preview/generación de pendientes faltantes. |
-| `src/server/routes/config.ts` | Endpoints Hono para ABM de tarjetas (con soft-delete), maestro, suscripciones, categorías, templates de carga rápida y exportación `.json`/`.csv`. |
+| `src/server/routes/config.ts` | Endpoints Hono para ABM de tarjetas (con soft-delete), maestro, suscripciones, categorías, formas de pago (con precarga automática), templates de carga rápida y exportación `.json`/`.csv`. |
 | `src/client/pages/Dashboard.tsx` | Vista principal con indicadores, cuartos Q1–Q4, conciliación de saldos reales, suscripciones del mes y bloques de gastos. |
 | `src/client/pages/Pendientes.tsx` | Lista de pendientes (incluyendo USD), pago en 1 clic, pago en lote de tarjetas y edición/borrado. |
 | `src/client/pages/Config.tsx` | Contenedor de tabs de configuración ordenadas por uso y `ConfirmDialog` compartido. |
 | `src/client/pages/config/MaestroTab.tsx` | ABM de reglas recurrentes y modal de preview/confirmación para generar pendientes en el período actual. |
+| `src/client/pages/config/FormasPagoTab.tsx` | ABM de formas de pago / cuentas compartidas entre gastos, templates, pendientes y conciliación de saldos. |
 | `src/client/pages/config/PeriodoExportTab.tsx` | Listado de períodos agrupados por año, edición/borrado y exportación `.json`/`.csv`. |
 | `src/client/pages/config/TemplatesTab.tsx` | ABM de chips/templates de carga rápida. |
 | `src/client/components/QuickAddModal.tsx` | Modal de carga rápida y edición de gastos con chips, autocompletado de categoría y modo `Cargar otro`. |
@@ -151,4 +153,5 @@ Al crear el período `YYYY-MM` siguiente (`NewMonthModal` + `GET /api/periodos/:
 - **Sin calendario de feriados:** Reprogramaciones o feriados (ej. Navidad) se resuelven con edición/eliminación en 1 clic sobre el pendiente generado.
 - **Generación manual idempotente por regla y fecha:** Al generar pendientes en un período ya abierto se omiten reglas que ya tengan algún gasto generado en ese período y ocurrencias con `dia < hoyArgentina()`, evitando duplicados y gastos vencidos retroactivos.
 - **Edición en modal dedicado (`EditModal`):** Se reemplazó la edición inline en las tabs de `Config` por un modal dedicado para reducir ruido visual y evitar estados ambiguos.
+- **Precarga automática de `formas_pago` (`ensureFormasPago`):** Si un usuario tiene 0 filas en `formas_pago`, se insertan automáticamente `Efectivo`, `Santander`, `MP`, `PP` con `ON CONFLICT DO NOTHING` al leer `/api/config/formas-pago`, `/dashboard` o `/export` (si se borran todas las filas, se vuelven a precargar en la siguiente lectura).
 - **Pateado a v2:** Importador de resúmenes bancarios `.xlsx`/`.csv` con `reglas_mapeo`, avance automático de cuotas (en v1 se confía en lo que trae el resumen del banco) y panel separado de cuentas en USD.

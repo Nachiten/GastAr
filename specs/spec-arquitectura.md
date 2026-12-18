@@ -57,7 +57,7 @@ src/
       Dashboard.tsx
       Pendientes.tsx
       Config.tsx
-      config/           # MaestroTab, SuscripcionesTab, TemplatesTab, CategoriasTab, TarjetasTab, PeriodoExportTab
+      config/           # MaestroTab, SuscripcionesTab, TemplatesTab, CategoriasTab, FormasPagoTab, TarjetasTab, PeriodoExportTab
     components/         # QuickAddModal, NewMonthModal, EditModal, ConfirmDialog
   server/               # Backend Hono (corre en el mismo Worker bajo /api/*)
     index.ts            # App Hono, Cache-Control no-store, authMiddleware, /health y montaje de rutas
@@ -101,7 +101,8 @@ tests/
 5. `gastos_fijos_maestro`: `id` (PK), `user_email`, `nombre`, `monto_centavos`, `categoria` (default `''`), `tipo` (`fijo | servicio`), `frecuencia` (`semanal | mensual | cantidad_fija`), `dia_semana` (nullable 0–6), `dia_mes` (nullable 1–31), `cantidad_mensual` (nullable int), `activo` (boolean, default `true`).
 6. `suscripciones`: `id` (PK), `user_email`, `nombre`, `monto_centavos`, `moneda` (`ARS | USD`), `estado` (`activa | cancelada`, default `'activa'`), `frecuencia` (`mensual | anual`), `dia_renovacion` (int), `mes_renovacion` (nullable int).
 7. `categorias`: `id` (PK), `user_email`, `nombre`. `UNIQUE(user_email, nombre)`.
-8. `templates_carga_rapida`: `id` (PK), `user_email`, `label`, `descripcion`, `categoria` (default `''`), `forma_pago` (default `'MP'`), `tipo` (default `'variable'`), `es_negativo` (boolean, default `false`). `UNIQUE(user_email, label)`.
+8. `formas_pago`: `id` (PK), `user_email`, `nombre`. `UNIQUE(user_email, nombre)`. Precarga automática por usuario con `Efectivo`, `Santander`, `MP`, `PP`.
+9. `templates_carga_rapida`: `id` (PK), `user_email`, `label`, `descripcion`, `categoria` (default `''`), `forma_pago` (default `'MP'`), `tipo` (default `'variable'`), `es_negativo` (boolean, default `false`). `UNIQUE(user_email, label)`.
 
 ### 5. Testing y Calidad
 - **Tests (`npm test` / Vitest):**
@@ -116,7 +117,7 @@ tests/
 |---|---|
 | `wrangler.jsonc` | Configuración del Worker, Static Assets, binding D1 y carpeta de migraciones. |
 | `vite.config.ts` | Build de React + Tailwind v4 + `@cloudflare/vite-plugin`. |
-| `src/db/schema.ts` | Definición de las 8 tablas SQLite/D1, constantes de enums y constraints con Drizzle ORM. |
+| `src/db/schema.ts` | Definición de las 9 tablas SQLite/D1, constantes de enums/defaults y constraints con Drizzle ORM. |
 | `src/server/index.ts` | App Hono, header `Cache-Control: no-store`, middleware de auth, `/api/health` y montaje de rutas `/api/*`. |
 | `src/server/auth.ts` | Verificación RS256 de JWT Cloudflare Access, caché JWKS, allowlist `ALLOWED_EMAILS` y bypass local restringido. |
 | `src/server/types.ts` | Definición de `AppEnv` (bindings D1, env vars de auth y variables de contexto). |
