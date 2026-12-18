@@ -732,10 +732,28 @@ describe('API Hono + D1 (integración)', () => {
         },
       });
 
+      // Preview antes de generar -> total 1, aGenerar 1, yaExistentes 0
+      const prev1 = await req('/api/periodos/2026-12/preview-generar-pendientes');
+      expect(prev1.status).toBe(200);
+      expect(await prev1.json()).toMatchObject({
+        totalCount: 1,
+        aGenerarCount: 1,
+        yaExistentesCount: 0,
+      });
+
       // Primera ejecución -> genera Alquiler (1)
       const first = await req('/api/periodos/2026-12/generar-pendientes', { method: 'POST' });
       expect(first.status).toBe(200);
       expect(await first.json()).toEqual({ generadosCount: 1, omitidasCount: 0 });
+
+      // Preview después de generar -> total 1, aGenerar 0, yaExistentes 1
+      const prev2 = await req('/api/periodos/2026-12/preview-generar-pendientes');
+      expect(prev2.status).toBe(200);
+      expect(await prev2.json()).toMatchObject({
+        totalCount: 1,
+        aGenerarCount: 0,
+        yaExistentesCount: 1,
+      });
 
       // Segunda ejecución -> idempotente, no duplica
       const second = await req('/api/periodos/2026-12/generar-pendientes', { method: 'POST' });

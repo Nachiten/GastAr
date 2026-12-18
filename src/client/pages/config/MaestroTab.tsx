@@ -1,18 +1,26 @@
 import { useState } from 'react';
-import { Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import type { FrecuenciaMaestro, TipoMaestro } from '../../../db/schema';
-import type { ReglaMaestroInput } from '../../../domain/recurrencia';
+import type { GastoPendienteGenerado, ReglaMaestroInput } from '../../../domain/recurrencia';
 import { client, readJsonOrThrow } from '../../api';
 import {
   centavosAInput,
   DIAS_SEMANA_ES,
   formatArs,
+  formatFechaCorta,
   formatMontoInput,
   formatPeriodoLabel,
   parseMontoACentavos,
 } from '../../format';
 import { EditModal } from '../../components/EditModal';
 import type { CategoriaRow } from './CategoriasTab';
+
+interface PreviewGenerar {
+  totalCount: number;
+  aGenerarCount: number;
+  yaExistentesCount: number;
+  items: GastoPendienteGenerado[];
+}
 
 interface MaestroTabProps {
   maestro: ReglaMaestroInput[];
@@ -206,6 +214,9 @@ export function MaestroTab({
   onAskDelete,
 }: MaestroTabProps) {
   const [generating, setGenerating] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewData, setPreviewData] = useState<PreviewGenerar | null>(null);
   const [createForm, setCreateForm] = useState<MaestroFormState>(EMPTY_FORM);
   const [editing, setEditing] = useState<ReglaMaestroInput | null>(null);
   const [editForm, setEditForm] = useState<MaestroFormState>(EMPTY_FORM);
@@ -266,7 +277,27 @@ export function MaestroTab({
     }
   }
 
-  async function generarEnPeriodoActual() {
+  async function abrirPreviewGenerar() {
+    if (!periodoActual) return;
+    onError(null);
+    setPreviewData(null);
+    setPreviewOpen(true);
+    setPreviewLoading(true);
+    try {
+      const res = await client.api.periodos[':periodo']['preview-generar-pendientes'].$get({
+        param: { periodo: periodoActual },
+      });
+      const data = await readJsonOrThrow<PreviewGenerar>(res);
+      setPreviewData(data);
+    } catch (err) {
+      setPreviewOpen(false);
+      onError(err instanceof Error ? err.message : 'No se pudo calcular la vista previa');
+    } finally {
+      setPreviewLoading(false);
+    }
+  }
+
+  async function confirmarGenerarEnPeriodoActual() {
     if (!periodoActual) return;
     onError(null);
     setGenerating(true);
@@ -275,6 +306,7 @@ export function MaestroTab({
         param: { periodo: periodoActual },
       });
       const data = await readJsonOrThrow<{ generadosCount: number; omitidasCount: number }>(res);
+      setPreviewOpen(false);
       onRefreshDashboard();
       if (data.generadosCount === 0) {
         onNotice(
@@ -296,27 +328,6 @@ export function MaestroTab({
 
   return (
     <div className="space-y-4">
-      {periodoActual && hayActivas && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-purple-500/30 bg-purple-500/5 px-4 py-3">
-          <div className="text-xs text-zinc-300">
-            <strong className="text-purple-200">Carga inicial o regla nueva:</strong> generá en{' '}
-            <strong>{formatPeriodoLabel(periodoActual)}</strong> los pendientes de las reglas que
-            todavía no estén en este mes (sin duplicar).
-          </div>
-          <button
-            type="button"
-            disabled={generating}
-            onClick={() => void generarEnPeriodoActual()}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-purple-600/40 bg-purple-600/10 px-3.5 py-2 text-xs font-semibold text-purple-200 transition hover:border-purple-600/65 hover:bg-purple-600/20 disabled:opacity-50"
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            {generating
-              ? 'Generando...'
-              : `Generar pendientes en ${formatPeriodoLabel(periodoActual)}`}
-          </button>
-        </div>
-      )}
-
       <form
         onSubmit={createMaestro}
         className="space-y-3 rounded-2xl border border-zinc-800/80 bg-[#0d0d12] p-4"
@@ -421,6 +432,129 @@ export function MaestroTab({
           ))
         )}
       </div>
+
+      {periodoActual && hayActivas && (
+        <div className="flex justify-end pt-2">
+          <button
+            type="button"
+            onClick={() => void abrirPreviewGenerar()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-purple-600/40 bg-purple-600/10 px-3.5 py-2 text-xs font-semibold text-purple-200 transition hover:border-purple-600/65 hover:bg-purple-600/20"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            Generar pendientes en {formatPeriodoLabel(periodoActual)}
+          </button>
+        </div>
+      )}
+
+      {previewOpen && periodoActual && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 backdrop-blur-xs sm:items-center sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !generating) setPreviewOpen(false);
+          }}
+        >
+          <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-zinc-800 bg-[#0d0d12] p-5 shadow-2xl sm:rounded-2xl">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-purple-400" />
+                <h2 className="text-base font-semibold text-zinc-100">
+                  Generar pendientes en {formatPeriodoLabel(periodoActual)}
+                </h2>
+              </div>
+              <button
+                type="button"
+                disabled={generating}
+                onClick={() => setPreviewOpen(false)}
+                className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                aria-label="Cerrar"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {previewLoading && (
+              <p className="py-8 text-center text-sm text-zinc-400">Calculando pendientes...</p>
+            )}
+
+            {!previewLoading && previewData && (
+              <div className="mt-4 space-y-4">
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  <div className="rounded-xl border border-zinc-800 bg-[#09090b] p-2.5">
+                    <p className="text-[11px] text-zinc-400">Total del mes</p>
+                    <p className="mt-0.5 text-lg font-bold text-zinc-100">
+                      {previewData.totalCount}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-purple-500/35 bg-purple-500/10 p-2.5">
+                    <p className="text-[11px] text-purple-300">A generar</p>
+                    <p className="mt-0.5 text-lg font-bold text-purple-200">
+                      {previewData.aGenerarCount}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-zinc-800 bg-[#09090b] p-2.5">
+                    <p className="text-[11px] text-zinc-400">Ya existentes</p>
+                    <p className="mt-0.5 text-lg font-bold text-zinc-300">
+                      {previewData.yaExistentesCount}
+                    </p>
+                  </div>
+                </div>
+
+                {previewData.items.length === 0 ? (
+                  <p className="rounded-xl border border-zinc-800 bg-[#09090b] px-4 py-5 text-center text-xs text-zinc-400">
+                    Todas las reglas activas ya fueron generadas en este mes. No hay nada nuevo por
+                    agregar.
+                  </p>
+                ) : (
+                  <div className="max-h-60 space-y-1.5 overflow-y-auto rounded-xl border border-zinc-800 bg-[#09090b] p-2.5">
+                    {previewData.items.map((item, idx) => (
+                      <div
+                        key={`${item.reglaOrigenId}-${item.dia ?? idx}`}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-zinc-800/70 bg-[#0d0d12] px-3 py-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-zinc-100">{item.descripcion}</p>
+                          <p className="text-zinc-500">
+                            {formatFechaCorta(item.dia)} · {item.tipo}
+                            {item.esEstimado ? ' · estimado' : ''}
+                          </p>
+                        </div>
+                        <span className="shrink-0 font-semibold text-zinc-200">
+                          {formatArs(item.precioCentavos)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={generating}
+                    onClick={() => setPreviewOpen(false)}
+                    className="rounded-xl border border-zinc-800 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-900"
+                  >
+                    {previewData.aGenerarCount === 0 ? 'Cerrar' : 'Cancelar'}
+                  </button>
+                  {previewData.aGenerarCount > 0 && (
+                    <button
+                      type="button"
+                      disabled={generating}
+                      onClick={() => void confirmarGenerarEnPeriodoActual()}
+                      className="neon-glow rounded-xl bg-purple-600 px-4 py-2 text-sm font-semibold text-white hover:bg-purple-500 disabled:opacity-50"
+                    >
+                      {generating
+                        ? 'Generando...'
+                        : `Confirmar y generar (${previewData.aGenerarCount})`}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       <EditModal
         open={Boolean(editing)}
