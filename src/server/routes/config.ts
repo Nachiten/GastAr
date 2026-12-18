@@ -3,6 +3,7 @@ import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { and, asc, desc, eq } from 'drizzle-orm';
 import {
+  DEFAULT_FORMAS_PAGO,
   ESTADO_SUSCRIPCION,
   FRECUENCIA_MAESTRO,
   FRECUENCIA_SUSCRIPCION,
@@ -10,6 +11,7 @@ import {
   TIPO_GASTO,
   TIPO_MAESTRO,
   categorias,
+  formasPago,
   gastos,
   gastosFijosMaestro,
   periodos,
@@ -19,7 +21,27 @@ import {
   templatesCargaRapida,
 } from '../../db/schema';
 import { MAX_MONTO_CENTAVOS } from '../../domain/presupuesto';
-import type { AppEnv } from '../types';
+import type { AppEnv, AppVariables } from '../types';
+
+export async function ensureFormasPago(db: AppVariables['db'], userEmail: string) {
+  const existing = await db
+    .select()
+    .from(formasPago)
+    .where(eq(formasPago.userEmail, userEmail))
+    .orderBy(asc(formasPago.nombre));
+  if (existing.length > 0) return existing;
+
+  await db
+    .insert(formasPago)
+    .values(DEFAULT_FORMAS_PAGO.map((nombre) => ({ userEmail, nombre })))
+    .onConflictDoNothing();
+
+  return db
+    .select()
+    .from(formasPago)
+    .where(eq(formasPago.userEmail, userEmail))
+    .orderBy(asc(formasPago.nombre));
+}
 
 const montoCentavosSchema = z
   .number()
@@ -29,6 +51,10 @@ const montoCentavosSchema = z
 
 const categoriaSchema = z.object({
   nombre: z.string().trim().min(1).max(80),
+});
+
+const formaPagoSchema = z.object({
+  nombre: z.string().trim().min(1).max(40),
 });
 
 const crearTemplateSchema = z.object({
@@ -436,6 +462,65 @@ export const configRoute = new Hono<AppEnv>()
     return c.json({ deletedId: id });
   })
 
+  // --- Formas de pago (y cuentas para conciliación) ---
+  .get('/formas-pago', async (c) => {
+    const db = c.get('db');
+    const userEmail = c.get('userEmail');
+    const list = await ensureFormasPago(db, userEmail);
+    return c.json({ formasPago: list });
+  })
+  .post('/formas-pago', zValidator('json', formaPagoSchema), async (c) => {
+    const db = c.get('db');
+    const userEmail = c.get('userEmail');
+    const body = c.req.valid('json');
+    try {
+      const [creada] = await db
+        .insert(formasPago)
+        .values({ userEmail, nombre: body.nombre })
+        .returning();
+      return c.json({ formaPago: creada }, 201);
+    } catch (err) {
+      if (isUniqueConstraintError(err)) {
+        return c.json({ error: `Ya existe la forma de pago "${body.nombre}"` }, 409);
+      }
+      throw err;
+    }
+  })
+  .patch('/formas-pago/:id', zValidator('json', formaPagoSchema), async (c) => {
+    const db = c.get('db');
+    const userEmail = c.get('userEmail');
+    const id = Number(c.req.param('id'));
+    if (!Number.isInteger(id) || id <= 0) return c.json({ error: 'ID inválido' }, 400);
+    const body = c.req.valid('json');
+    try {
+      const [updated] = await db
+        .update(formasPago)
+        .set({ nombre: body.nombre })
+        .where(and(eq(formasPago.id, id), eq(formasPago.userEmail, userEmail)))
+        .returning();
+      if (!updated) return c.json({ error: 'Forma de pago no encontrada' }, 404);
+      return c.json({ formaPago: updated });
+    } catch (err) {
+      if (isUniqueConstraintError(err)) {
+        return c.json({ error: `Ya existe la forma de pago "${body.nombre}"` }, 409);
+      }
+      throw err;
+    }
+  })
+  .delete('/formas-pago/:id', async (c) => {
+    const db = c.get('db');
+    const userEmail = c.get('userEmail');
+    const id = Number(c.req.param('id'));
+    if (!Number.isInteger(id) || id <= 0) return c.json({ error: 'ID inválido' }, 400);
+
+    const [deleted] = await db
+      .delete(formasPago)
+      .where(and(eq(formasPago.id, id), eq(formasPago.userEmail, userEmail)))
+      .returning();
+    if (!deleted) return c.json({ error: 'Forma de pago no encontrada' }, 404);
+    return c.json({ deletedId: id });
+  })
+
   // --- Templates de Carga Rápida ---
   .get('/templates', async (c) => {
     const db = c.get('db');
@@ -581,6 +666,7 @@ export const configRoute = new Hono<AppEnv>()
       maestroList,
       suscripcionesList,
       categoriasList,
+      formasPagoList,
       templatesList,
     ] = await Promise.all([
       db
@@ -605,6 +691,7 @@ export const configRoute = new Hono<AppEnv>()
         .from(categorias)
         .where(eq(categorias.userEmail, userEmail))
         .orderBy(asc(categorias.nombre)),
+      ensureFormasPago(db, userEmail),
       db
         .select()
         .from(templatesCargaRapida)
@@ -618,6 +705,7 @@ export const configRoute = new Hono<AppEnv>()
       periodos: periodosList,
       tarjetas: tarjetasList,
       categorias: categoriasList,
+      formasPago: formasPagoList,
       templates: templatesList,
       gastos: gastosList,
       saldosReales: saldosList,

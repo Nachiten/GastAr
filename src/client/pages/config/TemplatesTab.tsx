@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
 import type { TipoGasto } from '../../../db/schema';
 import { client, readJsonOrThrow } from '../../api';
-import { FORMAS_PAGO_SUGERIDAS } from '../../format';
 import { EditModal } from '../../components/EditModal';
 import type { CategoriaRow } from './CategoriasTab';
+import type { FormaPagoRow } from './FormasPagoTab';
 
 export interface TemplateRow {
   id: number;
@@ -19,6 +19,7 @@ export interface TemplateRow {
 interface TemplatesTabProps {
   templates: TemplateRow[];
   categorias: CategoriaRow[];
+  formasPago: FormaPagoRow[];
   onReload: () => Promise<void>;
   onRefreshDashboard: () => void;
   onError: (msg: string | null) => void;
@@ -61,11 +62,13 @@ function TemplateFields({
   form,
   setForm,
   categorias,
+  formasPago,
   autoFillDesc = false,
 }: {
   form: TemplateFormState;
   setForm: React.Dispatch<React.SetStateAction<TemplateFormState>>;
   categorias: CategoriaRow[];
+  formasPago: FormaPagoRow[];
   autoFillDesc?: boolean;
 }) {
   return (
@@ -135,18 +138,20 @@ function TemplateFields({
         </div>
         <div>
           <label className="mb-1 block text-xs text-zinc-400">Forma de pago</label>
-          <input
-            type="text"
-            list="template-formas-pago"
+          <select
             value={form.formaPago}
             onChange={(e) => setForm((f) => ({ ...f, formaPago: e.target.value }))}
             className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
-          />
-          <datalist id="template-formas-pago">
-            {FORMAS_PAGO_SUGERIDAS.map((fp) => (
-              <option key={fp} value={fp} />
+          >
+            {formasPago.map((fp) => (
+              <option key={fp.id} value={fp.nombre}>
+                {fp.nombre}
+              </option>
             ))}
-          </datalist>
+            {form.formaPago && !formasPago.some((fp) => fp.nombre === form.formaPago) && (
+              <option value={form.formaPago}>{form.formaPago}</option>
+            )}
+          </select>
         </div>
         <label className="flex items-end gap-2 pb-2 text-xs text-zinc-300">
           <input
@@ -165,6 +170,7 @@ function TemplateFields({
 export function TemplatesTab({
   templates,
   categorias,
+  formasPago,
   onReload,
   onRefreshDashboard,
   onError,
@@ -243,6 +249,7 @@ export function TemplatesTab({
           form={createForm}
           setForm={setCreateForm}
           categorias={categorias}
+          formasPago={formasPago}
           autoFillDesc
         />
         <div className="flex justify-end">
@@ -338,7 +345,12 @@ export function TemplatesTab({
         onClose={() => setEditing(null)}
       >
         <form onSubmit={updateTemplate} className="space-y-4">
-          <TemplateFields form={editForm} setForm={setEditForm} categorias={categorias} />
+          <TemplateFields
+            form={editForm}
+            setForm={setEditForm}
+            categorias={categorias}
+            formasPago={formasPago}
+          />
           <div className="flex justify-end gap-2">
             <button
               type="button"

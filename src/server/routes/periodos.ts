@@ -23,6 +23,7 @@ import {
 } from '../../domain/presupuesto';
 import { generarPendientesDelMes } from '../../domain/recurrencia';
 import type { AppEnv } from '../types';
+import { ensureFormasPago } from './config';
 
 const periodoRegex = /^\d{4}-(0[1-9]|1[0-2])$/;
 const montoCentavosSchema = z
@@ -142,6 +143,7 @@ export const periodosRoute = new Hono<AppEnv>()
       saldosList,
       suscripcionesList,
       categoriasList,
+      formasPagoList,
       templatesList,
       historialCats,
     ] = await Promise.all([
@@ -169,6 +171,7 @@ export const periodosRoute = new Hono<AppEnv>()
         .from(categorias)
         .where(eq(categorias.userEmail, userEmail))
         .orderBy(asc(categorias.nombre)),
+      ensureFormasPago(db, userEmail),
       db
         .select()
         .from(templatesCargaRapida)
@@ -208,6 +211,7 @@ export const periodosRoute = new Hono<AppEnv>()
       saldosReales: saldosList,
       tarjetas: tarjetasList,
       categorias: categoriasList,
+      formasPago: formasPagoList,
       templates: templatesList,
       categoriasSugeridas,
       hoy: hoyArgentina(),
@@ -616,14 +620,19 @@ export const periodosRoute = new Hono<AppEnv>()
     const yaGeneradas = new Set(
       existentes.map((e) => e.reglaOrigenId).filter((id): id is number => id !== null),
     );
+    const hoy = hoyArgentina();
     const totalItems = generarPendientesDelMes(periodoParam, reglasActivas);
     const reglasFaltantes = reglasActivas.filter((r) => !yaGeneradas.has(r.id));
-    const itemsAGenerar = generarPendientesDelMes(periodoParam, reglasFaltantes);
+    const faltantesTodos = generarPendientesDelMes(periodoParam, reglasFaltantes);
+    const itemsAGenerar = faltantesTodos.filter((item) => item.dia === null || item.dia >= hoy);
+    const yaExistentesCount = totalItems.length - faltantesTodos.length;
+    const pasadosCount = faltantesTodos.length - itemsAGenerar.length;
 
     return c.json({
       totalCount: totalItems.length,
       aGenerarCount: itemsAGenerar.length,
-      yaExistentesCount: totalItems.length - itemsAGenerar.length,
+      yaExistentesCount,
+      pasadosCount,
       items: itemsAGenerar,
     });
   })
@@ -658,8 +667,10 @@ export const periodosRoute = new Hono<AppEnv>()
     const yaGeneradas = new Set(
       existentes.map((e) => e.reglaOrigenId).filter((id): id is number => id !== null),
     );
+    const hoy = hoyArgentina();
     const reglasFaltantes = reglasActivas.filter((r) => !yaGeneradas.has(r.id));
-    const generados = generarPendientesDelMes(periodoParam, reglasFaltantes);
+    const faltantesTodos = generarPendientesDelMes(periodoParam, reglasFaltantes);
+    const generados = faltantesTodos.filter((item) => item.dia === null || item.dia >= hoy);
 
     if (generados.length > 0) {
       const statements: BatchItem<'sqlite'>[] = generados.map((g) =>
@@ -671,5 +682,6 @@ export const periodosRoute = new Hono<AppEnv>()
     return c.json({
       generadosCount: generados.length,
       omitidasCount: reglasActivas.length - reglasFaltantes.length,
+      pasadosCount: faltantesTodos.length - generados.length,
     });
   });

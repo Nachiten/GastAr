@@ -6,7 +6,6 @@ import { client, readJsonOrThrow } from '../api';
 import {
   centavosAInput,
   formatMontoInput,
-  FORMAS_PAGO_SUGERIDAS,
   parseMontoACentavos,
 } from '../format';
 
@@ -18,6 +17,7 @@ interface QuickAddModalProps {
   hoy: string;
   tarjetas: TarjetaInput[];
   categorias: Array<{ id: number; nombre: string }>;
+  formasPago: Array<{ id: number; nombre: string }>;
   templates: TemplateRow[];
   categoriasSugeridas: Record<string, string>;
   editingGasto?: GastoInput | null;
@@ -40,6 +40,7 @@ export function QuickAddModal({
   hoy,
   tarjetas,
   categorias,
+  formasPago,
   templates,
   categoriasSugeridas,
   editingGasto,
@@ -75,6 +76,17 @@ export function QuickAddModal({
 
   const esTarjeta = tipo === 'tarjeta' || tipo === 'tarjeta_usd';
 
+  const formasPagoOpciones = useMemo(
+    () => formasPago.map((fp) => fp.nombre),
+    [formasPago],
+  );
+  const defaultFormaPago = useMemo(
+    () => (formasPagoOpciones.includes('MP') ? 'MP' : (formasPagoOpciones[0] ?? 'MP')),
+    [formasPagoOpciones],
+  );
+  const defaultFormaPagoRef = useRef(defaultFormaPago);
+  defaultFormaPagoRef.current = defaultFormaPago;
+
   const tarjetasActivasRef = useRef(tarjetasActivas);
   tarjetasActivasRef.current = tarjetasActivas;
 
@@ -101,7 +113,7 @@ export function QuickAddModal({
       setCategoria('');
       setCategoriaEditadaManual(false);
       setDia(hoy.startsWith(periodo) ? hoy : `${periodo}-01`);
-      setFormaPago('MP');
+      setFormaPago(defaultFormaPagoRef.current);
       setTipo('variable');
       setEstado('ejecutado');
       setTarjetaId(tarjetasActivasRef.current[0] ? String(tarjetasActivasRef.current[0].id) : '');
@@ -346,18 +358,20 @@ export function QuickAddModal({
 
             <div>
               <label className="mb-1 block text-xs font-medium text-zinc-400">Forma pago</label>
-              <input
-                type="text"
-                list="gastar-formas-pago"
+              <select
                 value={formaPago}
                 onChange={(e) => setFormaPago(e.target.value)}
                 className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
-              />
-              <datalist id="gastar-formas-pago">
-                {FORMAS_PAGO_SUGERIDAS.map((fp) => (
-                  <option key={fp} value={fp} />
+              >
+                {formasPagoOpciones.map((fp) => (
+                  <option key={fp} value={fp}>
+                    {fp}
+                  </option>
                 ))}
-              </datalist>
+                {formaPago && !formasPagoOpciones.includes(formaPago) && (
+                  <option value={formaPago}>{formaPago}</option>
+                )}
+              </select>
             </div>
 
             <div>

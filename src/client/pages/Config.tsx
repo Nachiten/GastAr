@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CreditCard, Repeat, SlidersHorizontal, Sparkles, Tag, Wrench } from 'lucide-react';
+import { CreditCard, Repeat, SlidersHorizontal, Sparkles, Tag, Wallet, Wrench } from 'lucide-react';
 import type { TarjetaInput } from '../../domain/presupuesto';
 import type { ReglaMaestroInput } from '../../domain/recurrencia';
 import { client, readJsonOrThrow } from '../api';
@@ -10,6 +10,7 @@ import { MaestroTab } from './config/MaestroTab';
 import { SuscripcionesTab, type SuscripcionRow } from './config/SuscripcionesTab';
 import { PeriodoExportTab } from './config/PeriodoExportTab';
 import { CategoriasTab, type CategoriaRow } from './config/CategoriasTab';
+import { FormasPagoTab, type FormaPagoRow } from './config/FormasPagoTab';
 import { TemplatesTab, type TemplateRow } from './config/TemplatesTab';
 
 interface ConfigProps {
@@ -19,7 +20,14 @@ interface ConfigProps {
   onPeriodoDeleted: () => void;
 }
 
-type ConfigTab = 'tarjetas' | 'categorias' | 'templates' | 'maestro' | 'suscripciones' | 'periodo';
+type ConfigTab =
+  | 'tarjetas'
+  | 'categorias'
+  | 'formasPago'
+  | 'templates'
+  | 'maestro'
+  | 'suscripciones'
+  | 'periodo';
 
 export function Config({
   periodos,
@@ -30,6 +38,7 @@ export function Config({
   const [tab, setTab] = useState<ConfigTab>('maestro');
   const [tarjetas, setTarjetas] = useState<TarjetaInput[]>([]);
   const [categorias, setCategorias] = useState<CategoriaRow[]>([]);
+  const [formasPago, setFormasPago] = useState<FormaPagoRow[]>([]);
   const [templates, setTemplates] = useState<TemplateRow[]>([]);
   const [maestro, setMaestro] = useState<ReglaMaestroInput[]>([]);
   const [suscripciones, setSuscripciones] = useState<SuscripcionRow[]>([]);
@@ -45,22 +54,25 @@ export function Config({
 
   const loadAll = useCallback(async () => {
     try {
-      const [tRes, cRes, tplRes, mRes, sRes] = await Promise.all([
+      const [tRes, cRes, fpRes, tplRes, mRes, sRes] = await Promise.all([
         client.api.config.tarjetas.$get(),
         client.api.config.categorias.$get(),
+        client.api.config['formas-pago'].$get(),
         client.api.config.templates.$get(),
         client.api.config.maestro.$get(),
         client.api.config.suscripciones.$get(),
       ]);
-      const [tJson, cJson, tplJson, mJson, sJson] = await Promise.all([
+      const [tJson, cJson, fpJson, tplJson, mJson, sJson] = await Promise.all([
         readJsonOrThrow<{ tarjetas: TarjetaInput[] }>(tRes),
         readJsonOrThrow<{ categorias: CategoriaRow[] }>(cRes),
+        readJsonOrThrow<{ formasPago: FormaPagoRow[] }>(fpRes),
         readJsonOrThrow<{ templates: TemplateRow[] }>(tplRes),
         readJsonOrThrow<{ maestro: ReglaMaestroInput[] }>(mRes),
         readJsonOrThrow<{ suscripciones: SuscripcionRow[] }>(sRes),
       ]);
       setTarjetas(tJson.tarjetas);
       setCategorias(cJson.categorias);
+      setFormasPago(fpJson.formasPago);
       setTemplates(tplJson.templates);
       setMaestro(mJson.maestro);
       setSuscripciones(sJson.suscripciones);
@@ -83,6 +95,7 @@ export function Config({
     { id: 'suscripciones', label: 'Suscripciones', icon: Repeat },
     { id: 'templates', label: 'Carga rápida', icon: Sparkles },
     { id: 'categorias', label: 'Categorías', icon: Tag },
+    { id: 'formasPago', label: 'Formas de pago', icon: Wallet },
     { id: 'tarjetas', label: 'Tarjetas', icon: CreditCard },
     { id: 'periodo', label: 'Períodos y Export', icon: SlidersHorizontal },
   ];
@@ -147,10 +160,22 @@ export function Config({
         />
       )}
 
+      {tab === 'formasPago' && (
+        <FormasPagoTab
+          formasPago={formasPago}
+          onReload={loadAll}
+          onRefreshDashboard={onRefreshDashboard}
+          onError={setError}
+          onNotice={flashNotice}
+          onAskDelete={setConfirmDelete}
+        />
+      )}
+
       {tab === 'templates' && (
         <TemplatesTab
           templates={templates}
           categorias={categorias}
+          formasPago={formasPago}
           onReload={loadAll}
           onRefreshDashboard={onRefreshDashboard}
           onError={setError}

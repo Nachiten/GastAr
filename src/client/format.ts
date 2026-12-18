@@ -130,8 +130,6 @@ export function formatFechaCorta(dia: string | null): string {
   return `${parts[2]}/${parts[1]}`;
 }
 
-export const FORMAS_PAGO_SUGERIDAS = ['MP', 'Santander', 'PP', 'Efectivo'] as const;
-
 export const DIAS_SEMANA_ES = [
   'Domingo',
   'Lunes',

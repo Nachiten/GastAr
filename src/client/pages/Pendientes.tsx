@@ -7,7 +7,6 @@ import {
   formatArs,
   formatFechaCorta,
   formatMontoInput,
-  FORMAS_PAGO_SUGERIDAS,
   formatUsd,
   parseMontoACentavos,
 } from '../format';
@@ -17,6 +16,7 @@ interface PendientesProps {
   periodo: string;
   pendientes: GastoInput[];
   tarjetas: TarjetaInput[];
+  formasPago: Array<{ id: number; nombre: string }>;
   onEditGasto: (gasto: GastoInput) => void;
   onRefresh: () => void;
 }
@@ -25,6 +25,7 @@ export function Pendientes({
   periodo,
   pendientes,
   tarjetas,
+  formasPago,
   onEditGasto,
   onRefresh,
 }: PendientesProps) {
@@ -164,20 +165,21 @@ export function Pendientes({
             </div>
             <div>
               <label className="mb-1 block text-[11px] text-zinc-400">Forma de pago</label>
-              <input
-                type="text"
-                list="batch-formas-pago"
+              <select
                 value={batchFormaPago}
                 onChange={(e) => setBatchFormaPago(e.target.value)}
-                placeholder="Santander, MP..."
-                className="w-28 rounded-lg border border-zinc-800 bg-[#09090b] px-2.5 py-1.5 text-xs text-zinc-100 focus:border-purple-500 focus:outline-none"
-              />
+                className="w-32 rounded-lg border border-zinc-800 bg-[#09090b] px-2.5 py-1.5 text-xs text-zinc-100 focus:border-purple-500 focus:outline-none"
+              >
+                {formasPago.map((fp) => (
+                  <option key={fp.id} value={fp.nombre}>
+                    {fp.nombre}
+                  </option>
+                ))}
+                {batchFormaPago && !formasPago.some((fp) => fp.nombre === batchFormaPago) && (
+                  <option value={batchFormaPago}>{batchFormaPago}</option>
+                )}
+              </select>
             </div>
-            <datalist id="batch-formas-pago">
-              {FORMAS_PAGO_SUGERIDAS.map((fp) => (
-                <option key={fp} value={fp} />
-              ))}
-            </datalist>
             <button
               type="button"
               disabled={batchLoading}
@@ -328,20 +330,21 @@ export function Pendientes({
                     </div>
                     <div>
                       <label className="mb-1 block text-[11px] text-zinc-400">Forma de pago</label>
-                      <input
-                        type="text"
-                        list="pay-formas-pago"
+                      <select
                         value={payFormaPago}
                         onChange={(e) => setPayFormaPago(e.target.value)}
-                        placeholder="MP, Santander..."
-                        className="w-32 rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-1.5 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
-                      />
+                        className="w-36 rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-1.5 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+                      >
+                        {formasPago.map((fp) => (
+                          <option key={fp.id} value={fp.nombre}>
+                            {fp.nombre}
+                          </option>
+                        ))}
+                        {payFormaPago && !formasPago.some((fp) => fp.nombre === payFormaPago) && (
+                          <option value={payFormaPago}>{payFormaPago}</option>
+                        )}
+                      </select>
                     </div>
-                    <datalist id="pay-formas-pago">
-                      {FORMAS_PAGO_SUGERIDAS.map((fp) => (
-                        <option key={fp} value={fp} />
-                      ))}
-                    </datalist>
                     <button
                       type="submit"
                       disabled={submittingId === g.id}

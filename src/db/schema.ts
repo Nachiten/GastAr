@@ -38,6 +38,7 @@ export const FRECUENCIA_SUSCRIPCION = ['mensual', 'anual'] as const;
 export type FrecuenciaSuscripcion = (typeof FRECUENCIA_SUSCRIPCION)[number];
 
 export const DEFAULT_PRESUPUESTO_SEMANAL_CENTAVOS = 20_000_000;
+export const DEFAULT_FORMAS_PAGO = ['Efectivo', 'Santander', 'MP', 'PP'] as const;
 
 export const periodos = sqliteTable(
   'periodos',
@@ -165,6 +166,16 @@ export const categorias = sqliteTable(
     nombre: text('nombre').notNull(),
   },
   (t) => [uniqueIndex('categorias_user_nombre_uidx').on(t.userEmail, t.nombre)],
+);
+
+export const formasPago = sqliteTable(
+  'formas_pago',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userEmail: text('user_email').notNull(),
+    nombre: text('nombre').notNull(),
+  },
+  (t) => [uniqueIndex('formas_pago_user_nombre_uidx').on(t.userEmail, t.nombre)],
 );
 
 export const templatesCargaRapida = sqliteTable(

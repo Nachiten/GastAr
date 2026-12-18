@@ -7,7 +7,6 @@ import {
   ChevronRight,
   CreditCard,
   Pencil,
-  Plus,
   Repeat,
   Scale,
   Search,
@@ -51,11 +50,10 @@ interface DashboardProps {
   onOpenNewMonth: () => void;
   dashboard: DashboardCalculado;
   saldosReales: SaldoRealRow[];
+  formasPago: Array<{ id: number; nombre: string }>;
   onEditGasto: (gasto: GastoInput) => void;
   onRefresh: () => void;
 }
-
-const CUENTAS_DEFAULT = ['MP', 'Santander', 'PP', 'Efectivo'];
 
 export function Dashboard({
   periodos,
@@ -64,6 +62,7 @@ export function Dashboard({
   onOpenNewMonth,
   dashboard,
   saldosReales,
+  formasPago,
   onEditGasto,
   onRefresh,
 }: DashboardProps) {
@@ -82,8 +81,6 @@ export function Dashboard({
   // Conciliación inline
   const [editingCuenta, setEditingCuenta] = useState<string | null>(null);
   const [editingMonto, setEditingMonto] = useState('');
-  const [nuevaCuenta, setNuevaCuenta] = useState('');
-  const [nuevoMonto, setNuevoMonto] = useState('');
   const [savingSaldo, setSavingSaldo] = useState(false);
 
   // Confirmación de borrado
@@ -110,16 +107,47 @@ export function Dashboard({
     setAbiertos((prev) => ({ ...prev, [key]: !prev[key] }));
   }
 
-  const cuentasSugeridasFaltantes = useMemo(() => {
-    const existentes = new Set(saldosReales.map((s) => s.cuenta.toLowerCase()));
-    return CUENTAS_DEFAULT.filter((c) => !existentes.has(c.toLowerCase()));
-  }, [saldosReales]);
+  const cuentasConciliacion = useMemo(() => {
+    const byCuenta = new Map(saldosReales.map((s) => [s.cuenta.toLowerCase(), s]));
+    const items: Array<{
+      cuenta: string;
+      montoCentavos: number;
+      saldoRow: SaldoRealRow | null;
+      esLegacy: boolean;
+    }> = [];
+    const seen = new Set<string>();
+
+    for (const fp of formasPago) {
+      const key = fp.nombre.toLowerCase();
+      seen.add(key);
+      const existing = byCuenta.get(key) ?? null;
+      items.push({
+        cuenta: existing?.cuenta ?? fp.nombre,
+        montoCentavos: existing?.montoCentavos ?? 0,
+        saldoRow: existing,
+        esLegacy: false,
+      });
+    }
+
+    for (const s of saldosReales) {
+      if (!seen.has(s.cuenta.toLowerCase())) {
+        items.push({
+          cuenta: s.cuenta,
+          montoCentavos: s.montoCentavos,
+          saldoRow: s,
+          esLegacy: true,
+        });
+      }
+    }
+
+    return items;
+  }, [formasPago, saldosReales]);
 
   async function saveSaldoReal(cuenta: string, montoStr: string) {
     setError(null);
-    const montoCentavos = parseMontoACentavos(montoStr);
+    const montoCentavos = parseMontoACentavos(montoStr.trim() || '0');
     if (montoCentavos === null || !cuenta.trim()) {
-      setError('Ingresá cuenta y monto válido para conciliar');
+      setError('Ingresá un monto válido para conciliar');
       return;
     }
     setSavingSaldo(true);
@@ -130,8 +158,6 @@ export function Dashboard({
       });
       await readJsonOrThrow(res);
       setEditingCuenta(null);
-      setNuevaCuenta('');
-      setNuevoMonto('');
       onRefresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo guardar el saldo real');
@@ -386,13 +412,13 @@ export function Dashboard({
             </span>
           </div>
 
-          {/* Lista editable inline de saldos reales */}
+          {/* Lista editable inline de todas las cuentas */}
           <div className="mt-3 space-y-2">
-            {saldosReales.map((s) => {
+            {cuentasConciliacion.map((s) => {
               const isEditing = editingCuenta === s.cuenta;
               return (
                 <div
-                  key={s.id}
+                  key={s.cuenta}
                   className="flex items-center justify-between gap-2 rounded-xl border border-zinc-800/80 bg-[#09090b] px-3 py-2"
                 >
                   <span className="text-sm font-medium text-zinc-200">{s.cuenta}</span>
@@ -408,9 +434,10 @@ export function Dashboard({
                         type="text"
                         inputMode="decimal"
                         autoFocus
+                        placeholder="0"
                         value={editingMonto}
                         onChange={(e) => setEditingMonto(formatMontoInput(e.target.value))}
-                        className="w-32 rounded-lg border border-purple-500 bg-[#0d0d12] px-2.5 py-1 text-right text-sm text-zinc-100 focus:outline-none"
+                        className="w-32 rounded-lg border border-purple-500 bg-[#0d0d12] px-2.5 py-1 text-right text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none"
                       />
                       <button
                         type="submit"
@@ -433,71 +460,30 @@ export function Dashboard({
                         type="button"
                         onClick={() => {
                           setEditingCuenta(s.cuenta);
-                          setEditingMonto(centavosAInput(s.montoCentavos));
+                          setEditingMonto(s.montoCentavos === 0 ? '' : centavosAInput(s.montoCentavos));
                         }}
-                        className="rounded-lg px-2 py-1 text-sm font-semibold text-zinc-100 hover:bg-zinc-800"
+                        className={`rounded-lg px-2 py-1 text-sm font-semibold hover:bg-zinc-800 ${
+                          s.saldoRow ? 'text-zinc-100' : 'text-zinc-500'
+                        }`}
                         title="Clic para editar saldo"
                       >
                         {formatArs(s.montoCentavos)}
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => askDeleteSaldo(s)}
-                        className="rounded-lg p-1 text-zinc-500 hover:bg-zinc-800 hover:text-red-400"
-                        aria-label={`Eliminar saldo ${s.cuenta}`}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                      {s.esLegacy && s.saldoRow && (
+                        <button
+                          type="button"
+                          onClick={() => askDeleteSaldo(s.saldoRow!)}
+                          className="rounded-lg p-1 text-zinc-500 hover:bg-zinc-800 hover:text-red-400"
+                          aria-label={`Eliminar saldo ${s.cuenta}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
               );
             })}
-
-            {/* Agregar nueva cuenta rápida */}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void saveSaldoReal(nuevaCuenta, nuevoMonto);
-              }}
-              className="flex flex-wrap items-end gap-2 pt-2"
-            >
-              <div className="min-w-[140px] flex-1">
-                <label className="mb-1 block text-[11px] text-zinc-400">Cuenta</label>
-                <input
-                  type="text"
-                  list="cuentas-sugeridas"
-                  placeholder="MP, Santander..."
-                  value={nuevaCuenta}
-                  onChange={(e) => setNuevaCuenta(e.target.value)}
-                  className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-1.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-purple-500 focus:outline-none"
-                />
-              </div>
-              <datalist id="cuentas-sugeridas">
-                {cuentasSugeridasFaltantes.map((c) => (
-                  <option key={c} value={c} />
-                ))}
-              </datalist>
-              <div>
-                <label className="mb-1 block text-[11px] text-zinc-400">Saldo real (ARS)</label>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  placeholder="0"
-                  value={nuevoMonto}
-                  onChange={(e) => setNuevoMonto(formatMontoInput(e.target.value))}
-                  className="w-32 rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-1.5 text-right text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-purple-500 focus:outline-none"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={savingSaldo || !nuevaCuenta.trim() || !nuevoMonto.trim()}
-                className="inline-flex items-center gap-1 rounded-xl bg-purple-600/90 px-3 py-2 text-xs font-semibold text-white hover:bg-purple-500 disabled:opacity-40"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Cargar
-              </button>
-            </form>
           </div>
         </div>
 

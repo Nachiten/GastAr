@@ -18,6 +18,7 @@ interface DashboardPayload {
   saldosReales: SaldoRealRow[];
   tarjetas: TarjetaInput[];
   categorias: Array<{ id: number; nombre: string }>;
+  formasPago: Array<{ id: number; nombre: string }>;
   templates: TemplateRow[];
   categoriasSugeridas: Record<string, string>;
   hoy: string;
@@ -351,6 +352,7 @@ export function App() {
             onOpenNewMonth={() => setNewMonthOpen(true)}
             dashboard={dashData.dashboard}
             saldosReales={dashData.saldosReales}
+            formasPago={dashData.formasPago}
             onEditGasto={(g) => {
               setEditingGasto(g);
               setQuickAddOpen(true);
@@ -364,6 +366,7 @@ export function App() {
             periodo={periodoSeleccionado}
             pendientes={allPendientes}
             tarjetas={dashData.tarjetas}
+            formasPago={dashData.formasPago}
             onEditGasto={(g) => {
               setEditingGasto(g);
               setQuickAddOpen(true);
@@ -449,6 +452,7 @@ export function App() {
         hoy={dashData?.hoy ?? hoy}
         tarjetas={dashData?.tarjetas ?? []}
         categorias={dashData?.categorias ?? []}
+        formasPago={dashData?.formasPago ?? []}
         templates={dashData?.templates ?? []}
         categoriasSugeridas={dashData?.categoriasSugeridas ?? {}}
         editingGasto={editingGasto}

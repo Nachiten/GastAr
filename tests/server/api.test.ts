@@ -704,12 +704,13 @@ describe('API Hono + D1 (integración)', () => {
       expect(paid.dia).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     });
 
-    it('POST /api/periodos/:periodo/generar-pendientes genera reglas faltantes sin duplicar', async () => {
+    it('POST /api/periodos/:periodo/generar-pendientes genera reglas faltantes sin duplicar y omite fechas pasadas', async () => {
       await req('/api/periodos', {
         method: 'POST',
         body: { periodo: '2026-12', saldoInicialCentavos: 0, sueldoCentavos: 500_000_00 },
       });
 
+      // Día 28 (futuro respecto al 17/12) -> se genera
       await req('/api/config/maestro', {
         method: 'POST',
         body: {
@@ -717,7 +718,18 @@ describe('API Hono + D1 (integración)', () => {
           montoCentavos: 400_000_00,
           tipo: 'fijo',
           frecuencia: 'mensual',
-          diaMes: 5,
+          diaMes: 28,
+        },
+      });
+      // Día 2 (pasado respecto al 17/12) -> se omite como pasado
+      await req('/api/config/maestro', {
+        method: 'POST',
+        body: {
+          nombre: 'Calistenia pasada',
+          montoCentavos: 75_000_00,
+          tipo: 'fijo',
+          frecuencia: 'mensual',
+          diaMes: 2,
         },
       });
       await req('/api/config/maestro', {
@@ -727,40 +739,42 @@ describe('API Hono + D1 (integración)', () => {
           montoCentavos: 10_000_00,
           tipo: 'fijo',
           frecuencia: 'mensual',
-          diaMes: 10,
+          diaMes: 25,
           activo: false,
         },
       });
 
-      // Preview antes de generar -> total 1, aGenerar 1, yaExistentes 0
+      // Preview antes de generar -> total 2, aGenerar 1 (día 28), yaExistentes 0, pasados 1 (día 2)
       const prev1 = await req('/api/periodos/2026-12/preview-generar-pendientes');
       expect(prev1.status).toBe(200);
       expect(await prev1.json()).toMatchObject({
-        totalCount: 1,
+        totalCount: 2,
         aGenerarCount: 1,
         yaExistentesCount: 0,
+        pasadosCount: 1,
       });
 
-      // Primera ejecución -> genera Alquiler (1)
+      // Primera ejecución -> genera solo Alquiler (1)
       const first = await req('/api/periodos/2026-12/generar-pendientes', { method: 'POST' });
       expect(first.status).toBe(200);
-      expect(await first.json()).toEqual({ generadosCount: 1, omitidasCount: 0 });
+      expect(await first.json()).toEqual({ generadosCount: 1, omitidasCount: 0, pasadosCount: 1 });
 
-      // Preview después de generar -> total 1, aGenerar 0, yaExistentes 1
+      // Preview después de generar -> total 2, aGenerar 0, yaExistentes 1, pasados 1
       const prev2 = await req('/api/periodos/2026-12/preview-generar-pendientes');
       expect(prev2.status).toBe(200);
       expect(await prev2.json()).toMatchObject({
-        totalCount: 1,
+        totalCount: 2,
         aGenerarCount: 0,
         yaExistentesCount: 1,
+        pasadosCount: 1,
       });
 
       // Segunda ejecución -> idempotente, no duplica
       const second = await req('/api/periodos/2026-12/generar-pendientes', { method: 'POST' });
       expect(second.status).toBe(200);
-      expect(await second.json()).toEqual({ generadosCount: 0, omitidasCount: 1 });
+      expect(await second.json()).toEqual({ generadosCount: 0, omitidasCount: 1, pasadosCount: 1 });
 
-      // Agregar nueva regla y volver a generar -> solo genera la nueva
+      // Agregar nueva regla futura y volver a generar -> solo genera la nueva
       await req('/api/config/maestro', {
         method: 'POST',
         body: {
@@ -768,12 +782,12 @@ describe('API Hono + D1 (integración)', () => {
           montoCentavos: 35_000_00,
           tipo: 'servicio',
           frecuencia: 'mensual',
-          diaMes: 15,
+          diaMes: 29,
         },
       });
       const third = await req('/api/periodos/2026-12/generar-pendientes', { method: 'POST' });
       expect(third.status).toBe(200);
-      expect(await third.json()).toEqual({ generadosCount: 1, omitidasCount: 1 });
+      expect(await third.json()).toEqual({ generadosCount: 1, omitidasCount: 1, pasadosCount: 1 });
     });
 
     it('ABM de categorías con unicidad y aislamiento entre usuarios', async () => {
@@ -953,6 +967,82 @@ describe('API Hono + D1 (integración)', () => {
       };
       expect(gastosEne.gastos).toHaveLength(1);
       expect(gastosEne.gastos[0]?.precioCentavos).toBe(52_000_00);
+    });
+  });
+
+  describe('ABM de formas de pago y precarga por defecto', () => {
+    it('precarga Efectivo, MP, PP y Santander y permite ABM aislado por usuario', async () => {
+      const envA = envFor('nacho@test.com');
+      const envB = envFor('ary@test.com');
+
+      // Dashboard precarga automáticamente los 4 valores por defecto
+      await req('/api/periodos', {
+        method: 'POST',
+        env: envA,
+        body: { periodo: '2026-12', saldoInicialCentavos: 0, sueldoCentavos: 500_000_00 },
+      });
+      const dashRes = await req('/api/periodos/2026-12/dashboard', { env: envA });
+      expect(dashRes.status).toBe(200);
+      const dashJson = (await dashRes.json()) as {
+        formasPago: Array<{ id: number; nombre: string }>;
+      };
+      expect(dashJson.formasPago.map((f) => f.nombre)).toEqual([
+        'Efectivo',
+        'MP',
+        'PP',
+        'Santander',
+      ]);
+
+      // Crear una nueva forma de pago y rechazar duplicado
+      const postRes = await req('/api/config/formas-pago', {
+        method: 'POST',
+        env: envA,
+        body: { nombre: 'Galicia' },
+      });
+      expect(postRes.status).toBe(201);
+      const { formaPago: galicia } = (await postRes.json()) as {
+        formaPago: { id: number; nombre: string };
+      };
+
+      const dupRes = await req('/api/config/formas-pago', {
+        method: 'POST',
+        env: envA,
+        body: { nombre: 'Galicia' },
+      });
+      expect(dupRes.status).toBe(409);
+
+      // Renombrar
+      const patchRes = await req(`/api/config/formas-pago/${galicia.id}`, {
+        method: 'PATCH',
+        env: envA,
+        body: { nombre: 'Banco Galicia' },
+      });
+      expect(patchRes.status).toBe(200);
+
+      // Otro usuario no puede editar ni borrar la forma de pago de A
+      const crossDel = await req(`/api/config/formas-pago/${galicia.id}`, {
+        method: 'DELETE',
+        env: envB,
+      });
+      expect(crossDel.status).toBe(404);
+
+      // Eliminar la propia
+      const delRes = await req(`/api/config/formas-pago/${galicia.id}`, {
+        method: 'DELETE',
+        env: envA,
+      });
+      expect(delRes.status).toBe(200);
+
+      // Usuario B tiene sus propios 4 defaults intactos
+      const listB = (await (await req('/api/config/formas-pago', { env: envB })).json()) as {
+        formasPago: Array<{ id: number; nombre: string }>;
+      };
+      expect(listB.formasPago.map((f) => f.nombre)).toEqual([
+        'Efectivo',
+        'MP',
+        'PP',
+        'Santander',
+      ]);
     });
   });
 });
