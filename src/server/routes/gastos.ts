@@ -3,17 +3,10 @@ import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { ESTADO_GASTO, TIPO_GASTO, gastos, periodos, tarjetas, type TipoGasto } from '../../db/schema';
-import { hoyArgentina, MAX_MONTO_CENTAVOS } from '../../domain/presupuesto';
-import type { AppEnv } from '../types';
-
-const montoCentavosSchema = z
-  .number()
-  .int()
-  .min(-MAX_MONTO_CENTAVOS, 'Monto fuera de rango')
-  .max(MAX_MONTO_CENTAVOS, 'Monto fuera de rango');
+import { hoyArgentina } from '../../domain/presupuesto';
+import { montoCentavosSchema, periodoRegex, type AppEnv } from '../types';
 
 const fechaRegex = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
-const periodoRegex = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 function esTipoTarjeta(tipo: TipoGasto): boolean {
   return tipo === 'tarjeta' || tipo === 'tarjeta_usd';

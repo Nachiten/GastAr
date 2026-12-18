@@ -7,6 +7,7 @@ import {
   centavosAInput,
   formatMontoInput,
   parseMontoACentavos,
+  TIPO_GASTO_LABEL,
 } from '../format';
 
 import type { TemplateRow } from '../pages/config/TemplatesTab';
@@ -25,14 +26,7 @@ interface QuickAddModalProps {
   onSaved: () => void;
 }
 
-const TIPOS_OPCIONES: Array<{ value: TipoGasto; label: string }> = [
-  { value: 'variable', label: 'Variable' },
-  { value: 'fijo', label: 'Fijo' },
-  { value: 'unico', label: 'Único' },
-  { value: 'servicio', label: 'Servicio' },
-  { value: 'tarjeta', label: 'Tarjeta ARS' },
-  { value: 'tarjeta_usd', label: 'Tarjeta USD' },
-];
+const TIPOS_OPCIONES = Object.entries(TIPO_GASTO_LABEL) as Array<[TipoGasto, string]>;
 
 export function QuickAddModal({
   open,
@@ -126,15 +120,16 @@ export function QuickAddModal({
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && !saving) onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
+  }, [open, saving, onClose]);
 
   if (!open) return null;
 
   function handleDescripcionChange(val: string) {
+    if (error) setError(null);
     setDescripcion(val);
     if (!categoriaEditadaManual) {
       const match = categoriasSugeridas[val.trim().toLowerCase()];
@@ -143,6 +138,7 @@ export function QuickAddModal({
   }
 
   function applyTemplate(tpl: TemplateRow) {
+    if (error) setError(null);
     setDescripcion(tpl.descripcion);
     setCategoria(tpl.categoria);
     setCategoriaEditadaManual(true);
@@ -233,10 +229,10 @@ export function QuickAddModal({
       role="dialog"
       aria-modal="true"
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget && !saving) onClose();
       }}
     >
-      <div className="w-full max-w-lg rounded-t-3xl border border-zinc-800 bg-[#0d0d12] p-5 shadow-2xl sm:rounded-2xl">
+      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-zinc-800 bg-[#0d0d12] p-5 shadow-2xl sm:rounded-2xl">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <h2 className="text-base font-semibold text-zinc-100">
@@ -277,7 +273,7 @@ export function QuickAddModal({
         <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
           {/* Monto grande con foco directo */}
           <div>
-            <label className="mb-1 block text-xs font-medium text-zinc-400">
+            <label htmlFor="qa-monto" className="mb-1 block text-xs font-medium text-zinc-400">
               Monto ({tipo === 'tarjeta_usd' ? 'USD' : 'ARS'} — negativo para rendimientos/reintegros)
             </label>
             <div className="relative flex items-center">
@@ -285,12 +281,16 @@ export function QuickAddModal({
                 {tipo === 'tarjeta_usd' ? 'U$S' : '$'}
               </span>
               <input
+                id="qa-monto"
                 ref={montoRef}
                 type="text"
                 inputMode="decimal"
                 placeholder="0"
                 value={monto}
-                onChange={(e) => setMonto(formatMontoInput(e.target.value))}
+                onChange={(e) => {
+                  if (error) setError(null);
+                  setMonto(formatMontoInput(e.target.value));
+                }}
                 className="w-full rounded-xl border border-zinc-800 bg-[#09090b] py-3 pl-13 pr-4 text-2xl font-bold tracking-tight text-zinc-100 placeholder:text-zinc-600 focus:border-purple-500 focus:outline-none"
               />
             </div>
@@ -298,8 +298,11 @@ export function QuickAddModal({
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-medium text-zinc-400">Descripción</label>
+              <label htmlFor="qa-descripcion" className="mb-1 block text-xs font-medium text-zinc-400">
+                Descripción
+              </label>
               <input
+                id="qa-descripcion"
                 type="text"
                 placeholder="Ej. Café, Súper, Psico..."
                 value={descripcion}
@@ -308,8 +311,11 @@ export function QuickAddModal({
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-zinc-400">Categoría</label>
+              <label htmlFor="qa-categoria" className="mb-1 block text-xs font-medium text-zinc-400">
+                Categoría
+              </label>
               <select
+                id="qa-categoria"
                 value={categoria}
                 onChange={(e) => {
                   setCategoria(e.target.value);
@@ -332,8 +338,11 @@ export function QuickAddModal({
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="col-span-2 sm:col-span-2">
-              <label className="mb-1 block text-xs font-medium text-zinc-400">Tipo</label>
+              <label htmlFor="qa-tipo" className="mb-1 block text-xs font-medium text-zinc-400">
+                Tipo
+              </label>
               <select
+                id="qa-tipo"
                 value={tipo}
                 onChange={(e) => {
                   const nextTipo = e.target.value as TipoGasto;
@@ -348,17 +357,20 @@ export function QuickAddModal({
                 }}
                 className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
               >
-                {TIPOS_OPCIONES.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
+                {TIPOS_OPCIONES.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
                   </option>
                 ))}
               </select>
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-medium text-zinc-400">Forma pago</label>
+              <label htmlFor="qa-forma-pago" className="mb-1 block text-xs font-medium text-zinc-400">
+                Forma pago
+              </label>
               <select
+                id="qa-forma-pago"
                 value={formaPago}
                 onChange={(e) => setFormaPago(e.target.value)}
                 className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
@@ -375,8 +387,11 @@ export function QuickAddModal({
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-medium text-zinc-400">Estado</label>
+              <label htmlFor="qa-estado" className="mb-1 block text-xs font-medium text-zinc-400">
+                Estado
+              </label>
               <select
+                id="qa-estado"
                 value={estado}
                 onChange={(e) => setEstado(e.target.value as EstadoGasto)}
                 className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
@@ -388,8 +403,11 @@ export function QuickAddModal({
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-zinc-400">Fecha</label>
+            <label htmlFor="qa-fecha" className="mb-1 block text-xs font-medium text-zinc-400">
+              Fecha
+            </label>
             <input
+              id="qa-fecha"
               type="date"
               value={dia}
               onChange={(e) => setDia(e.target.value)}
@@ -406,8 +424,11 @@ export function QuickAddModal({
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div className="sm:col-span-1">
-                  <label className="mb-1 block text-xs text-zinc-400">Tarjeta</label>
+                  <label htmlFor="qa-tarjeta" className="mb-1 block text-xs text-zinc-400">
+                    Tarjeta
+                  </label>
                   <select
+                    id="qa-tarjeta"
                     value={tarjetaId}
                     onChange={(e) => setTarjetaId(e.target.value)}
                     className="w-full rounded-lg border border-zinc-800 bg-[#09090b] px-2.5 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
@@ -422,8 +443,11 @@ export function QuickAddModal({
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs text-zinc-400">Cuota actual</label>
+                  <label htmlFor="qa-cuota-actual" className="mb-1 block text-xs text-zinc-400">
+                    Cuota actual
+                  </label>
                   <input
+                    id="qa-cuota-actual"
                     type="number"
                     min={1}
                     placeholder="Opcional"
@@ -433,8 +457,11 @@ export function QuickAddModal({
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs text-zinc-400">Cuota total</label>
+                  <label htmlFor="qa-cuota-total" className="mb-1 block text-xs text-zinc-400">
+                    Cuota total
+                  </label>
                   <input
+                    id="qa-cuota-total"
                     type="number"
                     min={1}
                     placeholder="Opcional"
@@ -461,8 +488,9 @@ export function QuickAddModal({
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             {!editingGasto ? (
-              <label className="flex items-center gap-2 text-xs font-medium text-zinc-300">
+              <label htmlFor="qa-cargar-otro" className="flex items-center gap-2 text-xs font-medium text-zinc-300">
                 <input
+                  id="qa-cargar-otro"
                   type="checkbox"
                   checked={cargarOtro}
                   onChange={(e) => setCargarOtro(e.target.checked)}

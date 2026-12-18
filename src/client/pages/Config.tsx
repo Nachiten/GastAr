@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { CreditCard, Repeat, SlidersHorizontal, Sparkles, Tag, Wallet, Wrench } from 'lucide-react';
 import type { TarjetaInput } from '../../domain/presupuesto';
 import type { ReglaMaestroInput } from '../../domain/recurrencia';
@@ -81,13 +81,25 @@ export function Config({
     }
   }, []);
 
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
 
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    };
+  }, []);
+
   function flashNotice(msg: string) {
+    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
     setNotice(msg);
-    setTimeout(() => setNotice(null), 3500);
+    noticeTimerRef.current = setTimeout(() => {
+      setNotice(null);
+      noticeTimerRef.current = null;
+    }, 3500);
   }
 
   const tabs: Array<{ id: ConfigTab; label: string; icon: typeof CreditCard }> = [
@@ -102,7 +114,7 @@ export function Config({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap gap-2">
+      <div className="flex gap-2 overflow-x-auto pb-1 sm:flex-wrap">
         {tabs.map((t) => {
           const Icon = t.icon;
           const active = tab === t.id;
@@ -114,7 +126,7 @@ export function Config({
                 setTab(t.id);
                 setError(null);
               }}
-              className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-sm font-medium transition ${
+              className={`inline-flex shrink-0 items-center gap-2 rounded-xl border px-3.5 py-2 text-sm font-medium transition ${
                 active
                   ? 'border-purple-500/60 bg-purple-500/15 text-purple-200'
                   : 'border-zinc-800 bg-[#0d0d12] text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'

@@ -94,8 +94,11 @@ export function TarjetasTab({
         <h2 className="text-sm font-semibold text-zinc-100">Nueva tarjeta</h2>
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <div className="min-w-[200px] flex-1">
-            <label className="mb-1 block text-xs text-zinc-400">Nombre de la tarjeta</label>
+            <label htmlFor="tarj-create-nombre" className="mb-1 block text-xs text-zinc-400">
+              Nombre de la tarjeta
+            </label>
             <input
+              id="tarj-create-nombre"
               type="text"
               placeholder="Ej. Visa Nacho, Amex Nacho, Visa Ary"
               value={nombre}
@@ -103,8 +106,12 @@ export function TarjetasTab({
               className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
             />
           </div>
-          <label className="flex items-center gap-2 py-2 text-xs text-zinc-300">
+          <label
+            htmlFor="tarj-create-tercero"
+            className="flex items-center gap-2 py-2 text-xs text-zinc-300"
+          >
             <input
+              id="tarj-create-tercero"
               type="checkbox"
               checked={esTercero}
               onChange={(e) => setEsTercero(e.target.checked)}
@@ -169,6 +176,7 @@ export function TarjetasTab({
                   }}
                   className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
                   title="Editar"
+                  aria-label={`Editar ${t.nombre}`}
                 >
                   <Pencil className="h-4 w-4" />
                 </button>
@@ -195,6 +203,7 @@ export function TarjetasTab({
                   }
                   className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-red-400"
                   title="Eliminar"
+                  aria-label={`Eliminar ${t.nombre}`}
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -207,8 +216,11 @@ export function TarjetasTab({
       <EditModal open={Boolean(editing)} title="Editar tarjeta" onClose={() => setEditing(null)}>
         <form onSubmit={updateTarjeta} className="space-y-4">
           <div>
-            <label className="mb-1 block text-xs text-zinc-400">Nombre de la tarjeta</label>
+            <label htmlFor="tarj-edit-nombre" className="mb-1 block text-xs text-zinc-400">
+              Nombre de la tarjeta
+            </label>
             <input
+              id="tarj-edit-nombre"
               type="text"
               autoFocus
               value={eNombre}
@@ -216,8 +228,12 @@ export function TarjetasTab({
               className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
             />
           </div>
-          <label className="flex items-center gap-2 text-xs text-zinc-300">
+          <label
+            htmlFor="tarj-edit-tercero"
+            className="flex items-center gap-2 text-xs text-zinc-300"
+          >
             <input
+              id="tarj-edit-tercero"
               type="checkbox"
               checked={eEsTercero}
               onChange={(e) => setEEsTercero(e.target.checked)}

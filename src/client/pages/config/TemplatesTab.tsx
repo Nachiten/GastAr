@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
 import type { TipoGasto } from '../../../db/schema';
 import { client, readJsonOrThrow } from '../../api';
+import { formatTipoGasto, TIPO_GASTO_LABEL } from '../../format';
 import { EditModal } from '../../components/EditModal';
 import type { CategoriaRow } from './CategoriasTab';
 import type { FormaPagoRow } from './FormasPagoTab';
@@ -31,14 +32,7 @@ interface TemplatesTabProps {
   }) => void;
 }
 
-const TIPOS: Array<{ value: TipoGasto; label: string }> = [
-  { value: 'variable', label: 'Variable' },
-  { value: 'fijo', label: 'Fijo' },
-  { value: 'unico', label: 'Único' },
-  { value: 'servicio', label: 'Servicio' },
-  { value: 'tarjeta', label: 'Tarjeta ARS' },
-  { value: 'tarjeta_usd', label: 'Tarjeta USD' },
-];
+const TIPOS = Object.entries(TIPO_GASTO_LABEL) as Array<[TipoGasto, string]>;
 
 interface TemplateFormState {
   label: string;
@@ -59,12 +53,14 @@ const EMPTY_TEMPLATE: TemplateFormState = {
 };
 
 function TemplateFields({
+  idPrefix,
   form,
   setForm,
   categorias,
   formasPago,
   autoFillDesc = false,
 }: {
+  idPrefix: string;
   form: TemplateFormState;
   setForm: React.Dispatch<React.SetStateAction<TemplateFormState>>;
   categorias: CategoriaRow[];
@@ -75,8 +71,11 @@ function TemplateFields({
     <>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div>
-          <label className="mb-1 block text-xs text-zinc-400">Nombre del chip</label>
+          <label htmlFor={`${idPrefix}-label`} className="mb-1 block text-xs text-zinc-400">
+            Nombre del chip
+          </label>
           <input
+            id={`${idPrefix}-label`}
             type="text"
             placeholder="Ej. Rend MP, Super, Verduleria"
             value={form.label}
@@ -92,8 +91,11 @@ function TemplateFields({
           />
         </div>
         <div>
-          <label className="mb-1 block text-xs text-zinc-400">Descripción precargada</label>
+          <label htmlFor={`${idPrefix}-desc`} className="mb-1 block text-xs text-zinc-400">
+            Descripción precargada
+          </label>
           <input
+            id={`${idPrefix}-desc`}
             type="text"
             placeholder="Ej. Rendimientos MP"
             value={form.descripcion}
@@ -102,8 +104,11 @@ function TemplateFields({
           />
         </div>
         <div>
-          <label className="mb-1 block text-xs text-zinc-400">Categoría</label>
+          <label htmlFor={`${idPrefix}-cat`} className="mb-1 block text-xs text-zinc-400">
+            Categoría
+          </label>
           <select
+            id={`${idPrefix}-cat`}
             value={form.categoria}
             onChange={(e) => setForm((f) => ({ ...f, categoria: e.target.value }))}
             className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
@@ -123,22 +128,28 @@ function TemplateFields({
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div>
-          <label className="mb-1 block text-xs text-zinc-400">Tipo</label>
+          <label htmlFor={`${idPrefix}-tipo`} className="mb-1 block text-xs text-zinc-400">
+            Tipo
+          </label>
           <select
+            id={`${idPrefix}-tipo`}
             value={form.tipo}
             onChange={(e) => setForm((f) => ({ ...f, tipo: e.target.value as TipoGasto }))}
             className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
           >
-            {TIPOS.map((t) => (
-              <option key={t.value} value={t.value}>
-                {t.label}
+            {TIPOS.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
               </option>
             ))}
           </select>
         </div>
         <div>
-          <label className="mb-1 block text-xs text-zinc-400">Forma de pago</label>
+          <label htmlFor={`${idPrefix}-fp`} className="mb-1 block text-xs text-zinc-400">
+            Forma de pago
+          </label>
           <select
+            id={`${idPrefix}-fp`}
             value={form.formaPago}
             onChange={(e) => setForm((f) => ({ ...f, formaPago: e.target.value }))}
             className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
@@ -153,8 +164,12 @@ function TemplateFields({
             )}
           </select>
         </div>
-        <label className="flex items-end gap-2 pb-2 text-xs text-zinc-300">
+        <label
+          htmlFor={`${idPrefix}-neg`}
+          className="flex items-end gap-2 pb-2 text-xs text-zinc-300"
+        >
           <input
+            id={`${idPrefix}-neg`}
             type="checkbox"
             checked={form.esNegativo}
             onChange={(e) => setForm((f) => ({ ...f, esNegativo: e.target.checked }))}
@@ -246,6 +261,7 @@ export function TemplatesTab({
       >
         <h2 className="text-sm font-semibold text-zinc-100">Nuevo template de carga rápida</h2>
         <TemplateFields
+          idPrefix="tpl-create"
           form={createForm}
           setForm={setCreateForm}
           categorias={categorias}
@@ -288,7 +304,7 @@ export function TemplatesTab({
                   )}
                 </div>
                 <p className="mt-0.5 text-xs text-zinc-500">
-                  {t.tipo} · {t.formaPago}
+                  {formatTipoGasto(t.tipo)} · {t.formaPago}
                   {t.categoria ? ` · ${t.categoria}` : ''}
                 </p>
               </div>
@@ -308,6 +324,7 @@ export function TemplatesTab({
                   }}
                   className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
                   title="Editar"
+                  aria-label={`Editar ${t.label}`}
                 >
                   <Pencil className="h-4 w-4" />
                 </button>
@@ -330,6 +347,7 @@ export function TemplatesTab({
                   }
                   className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-red-400"
                   title="Eliminar"
+                  aria-label={`Eliminar ${t.label}`}
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -346,6 +364,7 @@ export function TemplatesTab({
       >
         <form onSubmit={updateTemplate} className="space-y-4">
           <TemplateFields
+            idPrefix="tpl-edit"
             form={editForm}
             setForm={setEditForm}
             categorias={categorias}

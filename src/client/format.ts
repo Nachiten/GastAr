@@ -1,4 +1,18 @@
+import type { TipoGasto } from '../db/schema';
 import { MAX_MONTO_CENTAVOS } from '../domain/presupuesto';
+
+export const TIPO_GASTO_LABEL: Record<TipoGasto, string> = {
+  variable: 'Variable',
+  fijo: 'Fijo',
+  unico: 'Único',
+  servicio: 'Servicio',
+  tarjeta: 'Tarjeta ARS',
+  tarjeta_usd: 'Tarjeta USD',
+};
+
+export function formatTipoGasto(tipo: string): string {
+  return TIPO_GASTO_LABEL[tipo as TipoGasto] ?? tipo;
+}
 
 const MAX_INT_DIGITS = 11;
 
@@ -78,11 +92,24 @@ export function formatMontoInput(raw: string): string {
 
   const neg = trimmed.startsWith('-');
   const withoutSign = neg ? trimmed.slice(1) : trimmed;
-  const commaIdx = withoutSign.indexOf(',');
+  let commaIdx = withoutSign.indexOf(',');
+  let working = withoutSign;
+  if (commaIdx === -1) {
+    const lastDotIdx = working.lastIndexOf('.');
+    if (lastDotIdx !== -1) {
+      const afterDot = working.slice(lastDotIdx + 1).replace(/\D/g, '');
+      const singleDot = working.indexOf('.') === lastDotIdx;
+      // Convierte punto decimal (. / .5 / .50) en coma sin romper separadores de miles (45.000, 1.200.000)
+      if (afterDot.length <= 2 && (singleDot || working.endsWith('.'))) {
+        working = `${working.slice(0, lastDotIdx)},${working.slice(lastDotIdx + 1)}`;
+        commaIdx = lastDotIdx;
+      }
+    }
+  }
 
-  const rawInt = (commaIdx === -1 ? withoutSign : withoutSign.slice(0, commaIdx)).replace(/\D/g, '');
+  const rawInt = (commaIdx === -1 ? working : working.slice(0, commaIdx)).replace(/\D/g, '');
   const rawDec =
-    commaIdx === -1 ? '' : withoutSign.slice(commaIdx + 1).replace(/\D/g, '').slice(0, 2);
+    commaIdx === -1 ? '' : working.slice(commaIdx + 1).replace(/\D/g, '').slice(0, 2);
 
   if (!rawInt && commaIdx === -1) {
     return neg ? '-' : '';

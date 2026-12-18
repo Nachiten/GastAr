@@ -60,9 +60,11 @@ const EMPTY_SUB: SubFormState = {
 };
 
 function SubFields({
+  idPrefix,
   form,
   setForm,
 }: {
+  idPrefix: string;
   form: SubFormState;
   setForm: React.Dispatch<React.SetStateAction<SubFormState>>;
 }) {
@@ -70,8 +72,11 @@ function SubFields({
     <>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
         <div className="sm:col-span-2">
-          <label className="mb-1 block text-xs text-zinc-400">Nombre</label>
+          <label htmlFor={`${idPrefix}-nombre`} className="mb-1 block text-xs text-zinc-400">
+            Nombre
+          </label>
           <input
+            id={`${idPrefix}-nombre`}
             type="text"
             placeholder="Ej. Spotify, iCloud..."
             value={form.nombre}
@@ -80,8 +85,11 @@ function SubFields({
           />
         </div>
         <div>
-          <label className="mb-1 block text-xs text-zinc-400">Monto</label>
+          <label htmlFor={`${idPrefix}-monto`} className="mb-1 block text-xs text-zinc-400">
+            Monto
+          </label>
           <input
+            id={`${idPrefix}-monto`}
             type="text"
             inputMode="decimal"
             placeholder="Ej. 5.000"
@@ -91,8 +99,11 @@ function SubFields({
           />
         </div>
         <div>
-          <label className="mb-1 block text-xs text-zinc-400">Moneda</label>
+          <label htmlFor={`${idPrefix}-moneda`} className="mb-1 block text-xs text-zinc-400">
+            Moneda
+          </label>
           <select
+            id={`${idPrefix}-moneda`}
             value={form.moneda}
             onChange={(e) =>
               setForm((f) => ({ ...f, moneda: e.target.value as MonedaSuscripcion }))
@@ -107,8 +118,11 @@ function SubFields({
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
         <div>
-          <label className="mb-1 block text-xs text-zinc-400">Frecuencia</label>
+          <label htmlFor={`${idPrefix}-frecuencia`} className="mb-1 block text-xs text-zinc-400">
+            Frecuencia
+          </label>
           <select
+            id={`${idPrefix}-frecuencia`}
             value={form.frecuencia}
             onChange={(e) =>
               setForm((f) => ({ ...f, frecuencia: e.target.value as FrecuenciaSuscripcion }))
@@ -120,8 +134,11 @@ function SubFields({
           </select>
         </div>
         <div>
-          <label className="mb-1 block text-xs text-zinc-400">Día de renovación (1–31)</label>
+          <label htmlFor={`${idPrefix}-dia`} className="mb-1 block text-xs text-zinc-400">
+            Día de renovación (1–31)
+          </label>
           <input
+            id={`${idPrefix}-dia`}
             type="number"
             min={1}
             max={31}
@@ -132,8 +149,11 @@ function SubFields({
         </div>
         {form.frecuencia === 'anual' && (
           <div>
-            <label className="mb-1 block text-xs text-zinc-400">Mes de renovación (1–12)</label>
+            <label htmlFor={`${idPrefix}-mes`} className="mb-1 block text-xs text-zinc-400">
+              Mes de renovación (1–12)
+            </label>
             <input
+              id={`${idPrefix}-mes`}
               type="number"
               min={1}
               max={12}
@@ -144,8 +164,11 @@ function SubFields({
           </div>
         )}
         <div>
-          <label className="mb-1 block text-xs text-zinc-400">Estado</label>
+          <label htmlFor={`${idPrefix}-estado`} className="mb-1 block text-xs text-zinc-400">
+            Estado
+          </label>
           <select
+            id={`${idPrefix}-estado`}
             value={form.estado}
             onChange={(e) =>
               setForm((f) => ({ ...f, estado: e.target.value as EstadoSuscripcion }))
@@ -240,7 +263,7 @@ export function SuscripcionesTab({
         <h2 className="text-sm font-semibold text-zinc-100">
           Nueva suscripción (solo widget informativo)
         </h2>
-        <SubFields form={createForm} setForm={setCreateForm} />
+        <SubFields idPrefix="sub-create" form={createForm} setForm={setCreateForm} />
         <div className="flex justify-end">
           <button
             type="submit"
@@ -299,6 +322,7 @@ export function SuscripcionesTab({
                   }}
                   className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
                   title="Editar"
+                  aria-label={`Editar ${s.nombre}`}
                 >
                   <Pencil className="h-4 w-4" />
                 </button>
@@ -320,6 +344,7 @@ export function SuscripcionesTab({
                   }
                   className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-red-400"
                   title="Eliminar"
+                  aria-label={`Eliminar ${s.nombre}`}
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -331,7 +356,7 @@ export function SuscripcionesTab({
 
       <EditModal open={Boolean(editing)} title="Editar suscripción" onClose={() => setEditing(null)}>
         <form onSubmit={updateSuscripcion} className="space-y-4">
-          <SubFields form={editForm} setForm={setEditForm} />
+          <SubFields idPrefix="sub-edit" form={editForm} setForm={setEditForm} />
           <div className="flex justify-end gap-2">
             <button
               type="button"

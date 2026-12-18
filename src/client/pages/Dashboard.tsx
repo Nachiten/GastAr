@@ -11,6 +11,7 @@ import {
   Scale,
   Search,
   Trash2,
+  X,
 } from 'lucide-react';
 import type {
   DashboardCalculado,
@@ -218,6 +219,7 @@ export function Dashboard({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <select
+            id="dashboard-periodo"
             aria-label="Seleccionar período"
             value={periodoSeleccionado}
             onChange={(e) => onSelectPeriodo(e.target.value)}
@@ -431,12 +433,17 @@ export function Dashboard({
                       className="flex items-center gap-1.5"
                     >
                       <input
+                        id={`saldo-real-${s.cuenta}`}
+                        aria-label={`Saldo real de ${s.cuenta}`}
                         type="text"
                         inputMode="decimal"
                         autoFocus
                         placeholder="0"
                         value={editingMonto}
                         onChange={(e) => setEditingMonto(formatMontoInput(e.target.value))}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape') setEditingCuenta(null);
+                        }}
                         className="w-32 rounded-lg border border-purple-500 bg-[#0d0d12] px-2.5 py-1 text-right text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none"
                       />
                       <button
@@ -448,6 +455,7 @@ export function Dashboard({
                       </button>
                       <button
                         type="button"
+                        aria-label="Cancelar edición"
                         onClick={() => setEditingCuenta(null)}
                         className="rounded-lg px-2 py-1 text-xs text-zinc-400 hover:text-zinc-200"
                       >
@@ -554,19 +562,30 @@ export function Dashboard({
           <div className="relative w-full sm:w-64">
             <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-zinc-500" />
             <input
+              id="dashboard-filtro"
               type="text"
+              aria-label="Filtrar movimientos"
               placeholder="Filtrar movimientos..."
               value={filtro}
               onChange={(e) => setFiltro(e.target.value)}
-              className="w-full rounded-xl border border-zinc-800 bg-[#0d0d12] py-2 pl-9 pr-3 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-purple-500 focus:outline-none"
+              className="w-full rounded-xl border border-zinc-800 bg-[#0d0d12] py-2 pl-9 pr-8 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-purple-500 focus:outline-none"
             />
+            {filtro && (
+              <button
+                type="button"
+                aria-label="Limpiar filtro"
+                onClick={() => setFiltro('')}
+                className="absolute right-2 top-2 rounded-lg p-0.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
           <BloqueSimple
             titulo="1. Variables"
-            total={formatArs(dashboard.bloques.variables.totalCentavos)}
             gastos={dashboard.bloques.variables.gastos.filter(matchesFiltro)}
             abierto={Boolean(abiertos.variables || filtroLower)}
             onToggle={() => toggleBloque('variables')}
@@ -575,7 +594,6 @@ export function Dashboard({
           />
           <BloqueSimple
             titulo="2. Fijos impactados"
-            total={formatArs(dashboard.bloques.fijosImpactados.totalCentavos)}
             gastos={dashboard.bloques.fijosImpactados.gastos.filter(matchesFiltro)}
             abierto={Boolean(abiertos.fijosImpactados || filtroLower)}
             onToggle={() => toggleBloque('fijosImpactados')}
@@ -584,7 +602,6 @@ export function Dashboard({
           />
           <BloqueSimple
             titulo="3. Únicos"
-            total={formatArs(dashboard.bloques.unicos.totalCentavos)}
             gastos={dashboard.bloques.unicos.gastos.filter(matchesFiltro)}
             abierto={Boolean(abiertos.unicos || filtroLower)}
             onToggle={() => toggleBloque('unicos')}
@@ -593,7 +610,6 @@ export function Dashboard({
           />
           <BloqueSimple
             titulo="4. Pendientes (no impactados)"
-            total={formatArs(dashboard.bloques.pendientes.totalCentavos)}
             gastos={dashboard.bloques.pendientes.gastos.filter(matchesFiltro)}
             abierto={Boolean(abiertos.pendientes || filtroLower)}
             onToggle={() => toggleBloque('pendientes')}
@@ -603,7 +619,6 @@ export function Dashboard({
           />
           <BloqueSimple
             titulo="5. Servicios"
-            total={formatArs(dashboard.bloques.servicios.totalCentavos)}
             gastos={dashboard.bloques.servicios.gastos.filter(matchesFiltro)}
             abierto={Boolean(abiertos.servicios || filtroLower)}
             onToggle={() => toggleBloque('servicios')}
@@ -612,7 +627,6 @@ export function Dashboard({
           />
           <BloqueTarjetas
             titulo="6. Tarjetas de terceros"
-            total={formatArs(dashboard.bloques.tarjetasTerceros.totalCentavos)}
             porTarjeta={dashboard.bloques.tarjetasTerceros.porTarjeta}
             filtroFn={matchesFiltro}
             abierto={Boolean(abiertos.tarjetasTerceros || filtroLower)}
@@ -622,7 +636,6 @@ export function Dashboard({
           />
           <BloqueTarjetas
             titulo="7. Tarjetas propias"
-            total={formatArs(dashboard.bloques.tarjetasPropias.totalCentavos)}
             porTarjeta={dashboard.bloques.tarjetasPropias.porTarjeta}
             filtroFn={matchesFiltro}
             abierto={Boolean(abiertos.tarjetasPropias || filtroLower)}
@@ -632,7 +645,6 @@ export function Dashboard({
           />
           <BloqueTarjetas
             titulo="8. Gastos USD tarjeta (informativo)"
-            total={formatUsd(dashboard.bloques.gastosUsdTarjeta.totalUsdCentavos)}
             porTarjeta={dashboard.bloques.gastosUsdTarjeta.porTarjeta}
             esUsd
             filtroFn={matchesFiltro}
@@ -723,6 +735,7 @@ function GastoRow({
             onClick={() => onQuickPay(gasto)}
             className="rounded-lg bg-purple-600/20 p-1.5 text-purple-300 hover:bg-purple-600 hover:text-white"
             title="Marcar pagado"
+            aria-label={`Marcar pagado ${gasto.descripcion}`}
           >
             <Check className="h-3.5 w-3.5" />
           </button>
@@ -732,6 +745,7 @@ function GastoRow({
           onClick={() => onEdit(gasto)}
           className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
           title="Editar"
+          aria-label={`Editar ${gasto.descripcion}`}
         >
           <Pencil className="h-3.5 w-3.5" />
         </button>
@@ -740,6 +754,7 @@ function GastoRow({
           onClick={() => onDelete(gasto)}
           className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-red-400"
           title="Eliminar"
+          aria-label={`Eliminar ${gasto.descripcion}`}
         >
           <Trash2 className="h-3.5 w-3.5" />
         </button>
@@ -750,7 +765,6 @@ function GastoRow({
 
 function BloqueSimple({
   titulo,
-  total,
   gastos,
   abierto,
   onToggle,
@@ -759,7 +773,6 @@ function BloqueSimple({
   onQuickPay,
 }: {
   titulo: string;
-  total: string;
   gastos: GastoInput[];
   abierto: boolean;
   onToggle: () => void;
@@ -767,25 +780,29 @@ function BloqueSimple({
   onDelete: (g: GastoInput) => void;
   onQuickPay?: (g: GastoInput) => void;
 }) {
+  const totalCentavos = gastos.reduce((acc, g) => acc + g.precioCentavos, 0);
+
   return (
     <div className="rounded-2xl border border-zinc-800/80 bg-[#0d0d12]">
       <button
         type="button"
         onClick={onToggle}
-        className="flex w-full items-center justify-between px-4 py-3 text-left"
+        className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left"
       >
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2">
           {abierto ? (
-            <ChevronDown className="h-4 w-4 text-purple-400" />
+            <ChevronDown className="h-4 w-4 shrink-0 text-purple-400" />
           ) : (
-            <ChevronRight className="h-4 w-4 text-zinc-500" />
+            <ChevronRight className="h-4 w-4 shrink-0 text-zinc-500" />
           )}
-          <span className="text-sm font-semibold text-zinc-100">{titulo}</span>
-          <span className="rounded-full bg-zinc-800/90 px-2 py-0.5 text-[11px] text-zinc-400">
+          <span className="truncate text-sm font-semibold text-zinc-100">{titulo}</span>
+          <span className="shrink-0 rounded-full bg-zinc-800/90 px-2 py-0.5 text-[11px] text-zinc-400">
             {gastos.length}
           </span>
         </div>
-        <span className="text-sm font-bold text-zinc-100">{total}</span>
+        <span className="shrink-0 whitespace-nowrap text-sm font-bold text-zinc-100">
+          {formatArs(totalCentavos)}
+        </span>
       </button>
 
       {abierto && (
@@ -811,7 +828,6 @@ function BloqueSimple({
 
 function BloqueTarjetas({
   titulo,
-  total,
   porTarjeta,
   esUsd = false,
   filtroFn,
@@ -821,7 +837,6 @@ function BloqueTarjetas({
   onDelete,
 }: {
   titulo: string;
-  total: string;
   porTarjeta: DesgloseTarjeta[];
   esUsd?: boolean;
   filtroFn: (g: GastoInput) => boolean;
@@ -831,34 +846,43 @@ function BloqueTarjetas({
   onDelete: (g: GastoInput) => void;
 }) {
   const gruposFiltrados = porTarjeta
-    .map((grupo) => ({
-      ...grupo,
-      gastos: grupo.gastos.filter(filtroFn),
-    }))
+    .map((grupo) => {
+      const gastosFiltrados = grupo.gastos.filter(filtroFn);
+      return {
+        ...grupo,
+        gastos: gastosFiltrados,
+        totalCentavos: gastosFiltrados.reduce((acc, g) => acc + g.precioCentavos, 0),
+      };
+    })
     .filter((grupo) => grupo.gastos.length > 0);
 
   const count = gruposFiltrados.reduce((acc, g) => acc + g.gastos.length, 0);
+  const totalCentavos = gruposFiltrados.reduce((acc, g) => acc + g.totalCentavos, 0);
 
   return (
     <div className="rounded-2xl border border-zinc-800/80 bg-[#0d0d12]">
       <button
         type="button"
         onClick={onToggle}
-        className="flex w-full items-center justify-between px-4 py-3 text-left"
+        className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left"
       >
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2">
           {abierto ? (
-            <ChevronDown className="h-4 w-4 text-purple-400" />
+            <ChevronDown className="h-4 w-4 shrink-0 text-purple-400" />
           ) : (
-            <ChevronRight className="h-4 w-4 text-zinc-500" />
+            <ChevronRight className="h-4 w-4 shrink-0 text-zinc-500" />
           )}
-          <span className="text-sm font-semibold text-zinc-100">{titulo}</span>
-          <span className="rounded-full bg-zinc-800/90 px-2 py-0.5 text-[11px] text-zinc-400">
+          <span className="truncate text-sm font-semibold text-zinc-100">{titulo}</span>
+          <span className="shrink-0 rounded-full bg-zinc-800/90 px-2 py-0.5 text-[11px] text-zinc-400">
             {count}
           </span>
         </div>
-        <span className={`text-sm font-bold ${esUsd ? 'text-purple-300' : 'text-zinc-100'}`}>
-          {total}
+        <span
+          className={`shrink-0 whitespace-nowrap text-sm font-bold ${
+            esUsd ? 'text-purple-300' : 'text-zinc-100'
+          }`}
+        >
+          {esUsd ? formatUsd(totalCentavos) : formatArs(totalCentavos)}
         </span>
       </button>
 

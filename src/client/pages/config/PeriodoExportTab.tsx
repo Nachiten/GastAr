@@ -177,6 +177,7 @@ export function PeriodoExportTab({
                     onClick={() => startEdit(p)}
                     className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
                     title="Editar período"
+                    aria-label={`Editar período ${p.periodo}`}
                   >
                     <Pencil className="h-4 w-4" />
                   </button>
@@ -199,6 +200,7 @@ export function PeriodoExportTab({
                     }
                     className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-red-400"
                     title="Eliminar período"
+                    aria-label={`Eliminar período ${p.periodo}`}
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -242,8 +244,11 @@ export function PeriodoExportTab({
         <form onSubmit={savePeriodo} className="space-y-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
-              <label className="mb-1 block text-xs text-zinc-400">Saldo inicial (ARS)</label>
+              <label htmlFor="per-edit-saldo" className="mb-1 block text-xs text-zinc-400">
+                Saldo inicial (ARS)
+              </label>
               <input
+                id="per-edit-saldo"
                 type="text"
                 inputMode="decimal"
                 autoFocus
@@ -253,8 +258,11 @@ export function PeriodoExportTab({
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs text-zinc-400">Sueldo (ARS)</label>
+              <label htmlFor="per-edit-sueldo" className="mb-1 block text-xs text-zinc-400">
+                Sueldo (ARS)
+              </label>
               <input
+                id="per-edit-sueldo"
                 type="text"
                 inputMode="decimal"
                 value={sueldo}
@@ -263,8 +271,11 @@ export function PeriodoExportTab({
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs text-zinc-400">Presup. semanal</label>
+              <label htmlFor="per-edit-presup" className="mb-1 block text-xs text-zinc-400">
+                Presup. semanal
+              </label>
               <input
+                id="per-edit-presup"
                 type="text"
                 inputMode="decimal"
                 value={presupuesto}
@@ -274,8 +285,12 @@ export function PeriodoExportTab({
             </div>
           </div>
 
-          <label className="flex items-center gap-2 text-xs text-zinc-400">
+          <label
+            htmlFor="per-edit-cerrado"
+            className="flex items-center gap-2 text-xs text-zinc-400"
+          >
             <input
+              id="per-edit-cerrado"
               type="checkbox"
               checked={cerrado}
               onChange={(e) => setCerrado(e.target.checked)}

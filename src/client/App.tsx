@@ -99,6 +99,10 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [tab]);
+
+  useEffect(() => {
     loadPeriodos()
       .catch((err) => setError(err instanceof Error ? err.message : 'Error al iniciar'))
       .finally(() => setLoadingInit(false));
@@ -198,10 +202,11 @@ export function App() {
 
           <form onSubmit={handleCreateFirstPeriodo} className="mt-6 space-y-4">
             <div>
-              <label className="mb-1 block text-xs font-medium text-zinc-400">
+              <label htmlFor="first-periodo" className="mb-1 block text-xs font-medium text-zinc-400">
                 Período (YYYY-MM)
               </label>
               <input
+                id="first-periodo"
                 type="month"
                 value={firstPeriodo}
                 onChange={(e) => setFirstPeriodo(e.target.value)}
@@ -211,10 +216,11 @@ export function App() {
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-medium text-zinc-400">
+              <label htmlFor="first-saldo" className="mb-1 block text-xs font-medium text-zinc-400">
                 Saldo inicial consolidado (ARS)
               </label>
               <input
+                id="first-saldo"
                 type="text"
                 inputMode="decimal"
                 placeholder="0"
@@ -225,10 +231,11 @@ export function App() {
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-medium text-zinc-400">
+              <label htmlFor="first-sueldo" className="mb-1 block text-xs font-medium text-zinc-400">
                 Sueldo del mes (ARS)
               </label>
               <input
+                id="first-sueldo"
                 type="text"
                 inputMode="decimal"
                 autoFocus
@@ -259,7 +266,7 @@ export function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#09090b] pb-24 text-zinc-100 md:pb-10">
+    <div className="min-h-screen bg-[#09090b] pb-36 text-zinc-100 md:pb-10">
       {/* Top Bar Desktop + Mobile Header */}
       <header className="sticky top-0 z-30 border-b border-zinc-800/80 bg-[#09090b]/90 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4">
@@ -389,18 +396,20 @@ export function App() {
         )}
       </main>
 
-      {/* Botón flotante + en móvil */}
-      <button
-        type="button"
-        onClick={() => {
-          setEditingGasto(null);
-          setQuickAddOpen(true);
-        }}
-        aria-label="Nuevo gasto"
-        className="neon-glow fixed right-4 bottom-20 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-purple-600 text-white transition active:scale-95 md:hidden"
-      >
-        <Plus className="h-6 w-6" />
-      </button>
+      {/* Botón flotante + en móvil (oculto en Config para no tapar acciones de formularios) */}
+      {tab !== 'config' && (
+        <button
+          type="button"
+          onClick={() => {
+            setEditingGasto(null);
+            setQuickAddOpen(true);
+          }}
+          aria-label="Nuevo gasto"
+          className="neon-glow fixed right-4 bottom-20 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-purple-600 text-white transition active:scale-95 md:hidden"
+        >
+          <Plus className="h-6 w-6" />
+        </button>
+      )}
 
       {/* Barra de navegación inferior fija en móvil */}
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-800/90 bg-[#09090b]/95 backdrop-blur-md md:hidden">
@@ -466,6 +475,7 @@ export function App() {
       <NewMonthModal
         open={newMonthOpen}
         periodoActual={periodoSeleccionado}
+        periodoActualCerrado={dashData?.periodo.cerrado ?? false}
         onClose={() => setNewMonthOpen(false)}
         onCreated={(nuevoPeriodo) => {
           void loadPeriodos(nuevoPeriodo);

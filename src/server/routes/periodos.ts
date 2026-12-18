@@ -17,20 +17,47 @@ import {
 import {
   calcularDashboard,
   hoyArgentina,
-  MAX_MONTO_CENTAVOS,
   periodoActualArgentina,
   siguientePeriodo,
 } from '../../domain/presupuesto';
 import { generarPendientesDelMes } from '../../domain/recurrencia';
-import type { AppEnv } from '../types';
+import { montoCentavosSchema, periodoRegex, type AppEnv, type AppVariables } from '../types';
 import { ensureFormasPago } from './config';
 
-const periodoRegex = /^\d{4}-(0[1-9]|1[0-2])$/;
-const montoCentavosSchema = z
-  .number()
-  .int()
-  .min(-MAX_MONTO_CENTAVOS, 'Monto fuera de rango')
-  .max(MAX_MONTO_CENTAVOS, 'Monto fuera de rango');
+async function calcularPendientesFaltantes(
+  db: AppVariables['db'],
+  userEmail: string,
+  periodo: string,
+) {
+  const [reglasActivas, existentes] = await Promise.all([
+    db
+      .select()
+      .from(gastosFijosMaestro)
+      .where(and(eq(gastosFijosMaestro.userEmail, userEmail), eq(gastosFijosMaestro.activo, true))),
+    db
+      .select({ reglaOrigenId: gastos.reglaOrigenId })
+      .from(gastos)
+      .where(and(eq(gastos.userEmail, userEmail), eq(gastos.periodo, periodo))),
+  ]);
+
+  const yaGeneradas = new Set(
+    existentes.map((e) => e.reglaOrigenId).filter((id): id is number => id !== null),
+  );
+  const hoy = hoyArgentina();
+  const totalItems = generarPendientesDelMes(periodo, reglasActivas);
+  const reglasFaltantes = reglasActivas.filter((r) => !yaGeneradas.has(r.id));
+  const faltantesTodos = generarPendientesDelMes(periodo, reglasFaltantes);
+  const items = faltantesTodos.filter((item) => item.dia === null || item.dia >= hoy);
+
+  return {
+    totalCount: totalItems.length,
+    aGenerarCount: items.length,
+    yaExistentesCount: totalItems.length - faltantesTodos.length,
+    omitidasCount: reglasActivas.length - reglasFaltantes.length,
+    pasadosCount: faltantesTodos.length - items.length,
+    items,
+  };
+}
 
 const crearPeriodoSchema = z.object({
   periodo: z.string().regex(periodoRegex, 'Formato de período inválido (YYYY-MM)'),
@@ -606,34 +633,14 @@ export const periodosRoute = new Hono<AppEnv>()
       return c.json({ error: 'Período no encontrado' }, 404);
     }
 
-    const [reglasActivas, existentes] = await Promise.all([
-      db
-        .select()
-        .from(gastosFijosMaestro)
-        .where(and(eq(gastosFijosMaestro.userEmail, userEmail), eq(gastosFijosMaestro.activo, true))),
-      db
-        .select({ reglaOrigenId: gastos.reglaOrigenId })
-        .from(gastos)
-        .where(and(eq(gastos.userEmail, userEmail), eq(gastos.periodo, periodoParam))),
-    ]);
-
-    const yaGeneradas = new Set(
-      existentes.map((e) => e.reglaOrigenId).filter((id): id is number => id !== null),
-    );
-    const hoy = hoyArgentina();
-    const totalItems = generarPendientesDelMes(periodoParam, reglasActivas);
-    const reglasFaltantes = reglasActivas.filter((r) => !yaGeneradas.has(r.id));
-    const faltantesTodos = generarPendientesDelMes(periodoParam, reglasFaltantes);
-    const itemsAGenerar = faltantesTodos.filter((item) => item.dia === null || item.dia >= hoy);
-    const yaExistentesCount = totalItems.length - faltantesTodos.length;
-    const pasadosCount = faltantesTodos.length - itemsAGenerar.length;
+    const resultado = await calcularPendientesFaltantes(db, userEmail, periodoParam);
 
     return c.json({
-      totalCount: totalItems.length,
-      aGenerarCount: itemsAGenerar.length,
-      yaExistentesCount,
-      pasadosCount,
-      items: itemsAGenerar,
+      totalCount: resultado.totalCount,
+      aGenerarCount: resultado.aGenerarCount,
+      yaExistentesCount: resultado.yaExistentesCount,
+      pasadosCount: resultado.pasadosCount,
+      items: resultado.items,
     });
   })
   .post('/:periodo/generar-pendientes', async (c) => {
@@ -653,35 +660,18 @@ export const periodosRoute = new Hono<AppEnv>()
       return c.json({ error: 'Período no encontrado' }, 404);
     }
 
-    const [reglasActivas, existentes] = await Promise.all([
-      db
-        .select()
-        .from(gastosFijosMaestro)
-        .where(and(eq(gastosFijosMaestro.userEmail, userEmail), eq(gastosFijosMaestro.activo, true))),
-      db
-        .select({ reglaOrigenId: gastos.reglaOrigenId })
-        .from(gastos)
-        .where(and(eq(gastos.userEmail, userEmail), eq(gastos.periodo, periodoParam))),
-    ]);
+    const resultado = await calcularPendientesFaltantes(db, userEmail, periodoParam);
 
-    const yaGeneradas = new Set(
-      existentes.map((e) => e.reglaOrigenId).filter((id): id is number => id !== null),
-    );
-    const hoy = hoyArgentina();
-    const reglasFaltantes = reglasActivas.filter((r) => !yaGeneradas.has(r.id));
-    const faltantesTodos = generarPendientesDelMes(periodoParam, reglasFaltantes);
-    const generados = faltantesTodos.filter((item) => item.dia === null || item.dia >= hoy);
-
-    if (generados.length > 0) {
-      const statements: BatchItem<'sqlite'>[] = generados.map((g) =>
+    if (resultado.items.length > 0) {
+      const statements: BatchItem<'sqlite'>[] = resultado.items.map((g) =>
         db.insert(gastos).values({ userEmail, ...g }),
       );
       await db.batch(statements as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
     }
 
     return c.json({
-      generadosCount: generados.length,
-      omitidasCount: reglasActivas.length - reglasFaltantes.length,
-      pasadosCount: faltantesTodos.length - generados.length,
+      generadosCount: resultado.aGenerarCount,
+      omitidasCount: resultado.omitidasCount,
+      pasadosCount: resultado.pasadosCount,
     });
   });

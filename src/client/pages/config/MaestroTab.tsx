@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import type { FrecuenciaMaestro, TipoMaestro } from '../../../db/schema';
 import type { GastoPendienteGenerado, ReglaMaestroInput } from '../../../domain/recurrencia';
@@ -10,6 +10,7 @@ import {
   formatFechaCorta,
   formatMontoInput,
   formatPeriodoLabel,
+  formatTipoGasto,
   parseMontoACentavos,
 } from '../../format';
 import { EditModal } from '../../components/EditModal';
@@ -61,10 +62,12 @@ const EMPTY_FORM: MaestroFormState = {
 };
 
 function MaestroFields({
+  idPrefix,
   form,
   setForm,
   categorias,
 }: {
+  idPrefix: string;
   form: MaestroFormState;
   setForm: React.Dispatch<React.SetStateAction<MaestroFormState>>;
   categorias: CategoriaRow[];
@@ -73,8 +76,11 @@ function MaestroFields({
     <>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div>
-          <label className="mb-1 block text-xs text-zinc-400">Nombre</label>
+          <label htmlFor={`${idPrefix}-nombre`} className="mb-1 block text-xs text-zinc-400">
+            Nombre
+          </label>
           <input
+            id={`${idPrefix}-nombre`}
             type="text"
             placeholder="Ej. Psico, Alquiler, Luz"
             value={form.nombre}
@@ -83,8 +89,11 @@ function MaestroFields({
           />
         </div>
         <div>
-          <label className="mb-1 block text-xs text-zinc-400">Monto base (ARS)</label>
+          <label htmlFor={`${idPrefix}-monto`} className="mb-1 block text-xs text-zinc-400">
+            Monto base (ARS)
+          </label>
           <input
+            id={`${idPrefix}-monto`}
             type="text"
             inputMode="decimal"
             placeholder="Ej. 45.000"
@@ -94,8 +103,11 @@ function MaestroFields({
           />
         </div>
         <div>
-          <label className="mb-1 block text-xs text-zinc-400">Categoría (opcional)</label>
+          <label htmlFor={`${idPrefix}-categoria`} className="mb-1 block text-xs text-zinc-400">
+            Categoría (opcional)
+          </label>
           <select
+            id={`${idPrefix}-categoria`}
             value={form.categoria}
             onChange={(e) => setForm((f) => ({ ...f, categoria: e.target.value }))}
             className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
@@ -115,8 +127,11 @@ function MaestroFields({
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div>
-          <label className="mb-1 block text-xs text-zinc-400">Tipo</label>
+          <label htmlFor={`${idPrefix}-tipo`} className="mb-1 block text-xs text-zinc-400">
+            Tipo
+          </label>
           <select
+            id={`${idPrefix}-tipo`}
             value={form.tipo}
             onChange={(e) => setForm((f) => ({ ...f, tipo: e.target.value as TipoMaestro }))}
             className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
@@ -126,8 +141,11 @@ function MaestroFields({
           </select>
         </div>
         <div>
-          <label className="mb-1 block text-xs text-zinc-400">Frecuencia</label>
+          <label htmlFor={`${idPrefix}-frecuencia`} className="mb-1 block text-xs text-zinc-400">
+            Frecuencia
+          </label>
           <select
+            id={`${idPrefix}-frecuencia`}
             value={form.frecuencia}
             onChange={(e) =>
               setForm((f) => ({ ...f, frecuencia: e.target.value as FrecuenciaMaestro }))
@@ -142,8 +160,11 @@ function MaestroFields({
 
         {form.frecuencia === 'semanal' && (
           <div>
-            <label className="mb-1 block text-xs text-zinc-400">Día de la semana</label>
+            <label htmlFor={`${idPrefix}-dia-semana`} className="mb-1 block text-xs text-zinc-400">
+              Día de la semana
+            </label>
             <select
+              id={`${idPrefix}-dia-semana`}
               value={form.diaSemana}
               onChange={(e) => setForm((f) => ({ ...f, diaSemana: e.target.value }))}
               className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
@@ -159,8 +180,11 @@ function MaestroFields({
 
         {form.frecuencia === 'mensual' && (
           <div>
-            <label className="mb-1 block text-xs text-zinc-400">Día del mes (1–31)</label>
+            <label htmlFor={`${idPrefix}-dia-mes`} className="mb-1 block text-xs text-zinc-400">
+              Día del mes (1–31)
+            </label>
             <input
+              id={`${idPrefix}-dia-mes`}
               type="number"
               min={1}
               max={31}
@@ -173,8 +197,11 @@ function MaestroFields({
 
         {form.frecuencia === 'cantidad_fija' && (
           <div>
-            <label className="mb-1 block text-xs text-zinc-400">Veces por mes</label>
+            <label htmlFor={`${idPrefix}-cantidad`} className="mb-1 block text-xs text-zinc-400">
+              Veces por mes
+            </label>
             <input
+              id={`${idPrefix}-cantidad`}
               type="number"
               min={1}
               max={31}
@@ -221,6 +248,15 @@ export function MaestroTab({
   const [createForm, setCreateForm] = useState<MaestroFormState>(EMPTY_FORM);
   const [editing, setEditing] = useState<ReglaMaestroInput | null>(null);
   const [editForm, setEditForm] = useState<MaestroFormState>(EMPTY_FORM);
+
+  useEffect(() => {
+    if (!previewOpen) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape' && !generating && !previewLoading) setPreviewOpen(false);
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [previewOpen, generating, previewLoading]);
 
   async function createMaestro(e: React.FormEvent) {
     e.preventDefault();
@@ -334,7 +370,12 @@ export function MaestroTab({
         className="space-y-3 rounded-2xl border border-zinc-800/80 bg-[#0d0d12] p-4"
       >
         <h2 className="text-sm font-semibold text-zinc-100">Nueva regla de Fijo o Servicio</h2>
-        <MaestroFields form={createForm} setForm={setCreateForm} categorias={categorias} />
+        <MaestroFields
+          idPrefix="maestro-create"
+          form={createForm}
+          setForm={setCreateForm}
+          categorias={categorias}
+        />
         <div className="flex justify-end">
           <button
             type="submit"
@@ -367,7 +408,7 @@ export function MaestroTab({
                     {m.nombre}
                   </span>
                   <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-[11px] text-zinc-300">
-                    {m.tipo}
+                    {formatTipoGasto(m.tipo)}
                   </span>
                 </div>
                 <p className="text-xs text-zinc-500">
@@ -405,6 +446,7 @@ export function MaestroTab({
                   }}
                   className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
                   title="Editar"
+                  aria-label={`Editar ${m.nombre}`}
                 >
                   <Pencil className="h-4 w-4" />
                 </button>
@@ -425,6 +467,7 @@ export function MaestroTab({
                   }
                   className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-red-400"
                   title="Eliminar"
+                  aria-label={`Eliminar ${m.nombre}`}
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -453,7 +496,7 @@ export function MaestroTab({
           role="dialog"
           aria-modal="true"
           onClick={(e) => {
-            if (e.target === e.currentTarget && !generating) setPreviewOpen(false);
+            if (e.target === e.currentTarget && !generating && !previewLoading) setPreviewOpen(false);
           }}
         >
           <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-zinc-800 bg-[#0d0d12] p-5 shadow-2xl sm:rounded-2xl">
@@ -522,7 +565,7 @@ export function MaestroTab({
                         <div className="min-w-0">
                           <p className="truncate font-medium text-zinc-100">{item.descripcion}</p>
                           <p className="text-zinc-500">
-                            {formatFechaCorta(item.dia)} · {item.tipo}
+                            {formatFechaCorta(item.dia)} · {formatTipoGasto(item.tipo)}
                             {item.esEstimado ? ' · estimado' : ''}
                           </p>
                         </div>
@@ -568,7 +611,12 @@ export function MaestroTab({
         onClose={() => setEditing(null)}
       >
         <form onSubmit={updateMaestro} className="space-y-4">
-          <MaestroFields form={editForm} setForm={setEditForm} categorias={categorias} />
+          <MaestroFields
+            idPrefix="maestro-edit"
+            form={editForm}
+            setForm={setEditForm}
+            categorias={categorias}
+          />
           <div className="flex justify-end gap-2">
             <button
               type="button"

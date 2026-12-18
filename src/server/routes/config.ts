@@ -20,8 +20,7 @@ import {
   tarjetas,
   templatesCargaRapida,
 } from '../../db/schema';
-import { MAX_MONTO_CENTAVOS } from '../../domain/presupuesto';
-import type { AppEnv, AppVariables } from '../types';
+import { montoCentavosSchema, periodoRegex, type AppEnv, type AppVariables } from '../types';
 
 export async function ensureFormasPago(db: AppVariables['db'], userEmail: string) {
   const existing = await db
@@ -42,12 +41,6 @@ export async function ensureFormasPago(db: AppVariables['db'], userEmail: string
     .where(eq(formasPago.userEmail, userEmail))
     .orderBy(asc(formasPago.nombre));
 }
-
-const montoCentavosSchema = z
-  .number()
-  .int()
-  .min(-MAX_MONTO_CENTAVOS, 'Monto fuera de rango')
-  .max(MAX_MONTO_CENTAVOS, 'Monto fuera de rango');
 
 const categoriaSchema = z.object({
   nombre: z.string().trim().min(1).max(80),
@@ -150,8 +143,6 @@ const actualizarSuscripcionSchema = z.object({
   diaRenovacion: z.number().int().min(1).max(31).optional(),
   mesRenovacion: z.number().int().min(1).max(12).nullable().optional(),
 });
-
-const periodoRegex = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 function csvCell(value: string | number | boolean | null | undefined): string {
   const str = value === null || value === undefined ? '' : String(value);

@@ -1,8 +1,11 @@
 @import "tailwindcss";
 
 @layer base {
-  :root {
+  :root,
+  html {
     color-scheme: dark;
+    scrollbar-color: #3f3f46 transparent;
+    scrollbar-width: thin;
   }
 
   body {
