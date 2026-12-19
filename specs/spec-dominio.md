@@ -1,6 +1,6 @@
 ---
 status: active
-updated: 2026-12-18
+updated: 2026-12-19
 code:
   - src/domain/presupuesto.ts
   - src/domain/recurrencia.ts
@@ -9,6 +9,7 @@ code:
   - src/server/routes/config.ts
   - src/client/pages/Dashboard.tsx
   - src/client/pages/Movimientos.tsx
+  - src/client/movimientos.ts
   - src/client/pages/Pendientes.tsx
   - src/client/pages/Config.tsx
   - src/client/pages/config/MaestroTab.tsx
@@ -21,6 +22,7 @@ code:
   - tests/domain/presupuesto.test.ts
   - tests/domain/recurrencia.test.ts
   - tests/domain/format.test.ts
+  - tests/domain/movimientos.test.ts
 ---
 
 # Spec: Dominio y Reglas de Negocio (GastAr)
@@ -116,16 +118,22 @@ El dashboard se calcula en tiempo real (`calcularDashboard` en `src/domain/presu
   - **Comparativa de gasto en Variables por cuarto:** gasto real en `variable` ejecutado agrupado en Q1–Q4 vs `presupuesto_semanal_centavos` (editable por período, default `$200.000` / `20_000_000` centavos).
 - **Dashboard vs. pestaña `Movimientos`:**
   - **`Dashboard`** queda como panel de control de resultados del período: KPIs principales, comparativa `Variables por cuarto (Q1–Q4)`, panel de conciliación de saldos reales y widget informativo de suscripciones.
-  - **`Movimientos`** (nueva tab superior y en navegación inferior móvil, junto a `Dashboard`, `Pendientes` y `Config`) concentra los bloques del período y el filtro global de movimientos:
-    - **Variables por cuarto (Q1–Q4):** en PC muestra un selector superior multi-toggle (`Q1`–`Q4` + `Ver todos`) para comparar hasta 2–3 tablas de Q side-by-side en horizontal (o grilla 2×2 con los 4 activos); en móvil usa un selector segmentado `Q1–Q4` de 1 cuarto a la vez con opción `Ver todos` (y búsqueda automática sobre Q1–Q4 cuando hay filtro activo).
-    - **Otros bloques del período** (abiertos por defecto, con `Colapsar todos / Expandir todos`, tabla completa en desktop y lista apilada en móvil):
-      1. **Pendientes (no impactados)** (todo gasto ARS en estado `pendiente`, con pago rápido + `Deshacer`)
-      2. **Fijos impactados** (`fijo`, `ejecutado`)
-      3. **Únicos** (`unico`, `ejecutado`)
-      4. **Servicios** (`servicio`, `ejecutado`)
-      5. **Tarjetas de terceros** (`tarjeta` con `es_tercero = true`, incluyendo pendientes y ejecutados, con desglose por tarjeta)
-      6. **Tarjetas propias** (`tarjeta` con `es_tercero = false`, incluyendo pendientes y ejecutados, con subtotal conjunto y desglose por tarjeta)
-      7. **Gastos USD tarjeta** (`tarjeta_usd`, bloque informativo aparte en USD)
+  - **`Movimientos`** (tab superior y en navegación inferior móvil, junto a `Dashboard`, `Pendientes` y `Config`) concentra los bloques del período y el filtro global de movimientos, organizado en **dos vistas (tabs internas)**:
+    - **`Por bloques` (default):** unifica los **8 bloques del período** bajo un mismo selector multi-toggle (`Variables`, `Pendientes`, `Fijos`, `Únicos`, `Servicios`, `T. Propias`, `T. Terceros`, `USD`) con contador por chip, atenuación en bloques vacíos y acciones rápidas **`Con mov.` / `Todos` / `Ninguno`** para limpiar y elegir 2–3 bloques a comparar en 1 clic.
+      - **Default inicial:** se activan automáticamente todos los bloques que tienen movimientos (`> 0` ítems) en el período (si el período no tiene ninguno, muestra todos). Cambiar de período no resetea los filtros elegidos manualmente.
+      - **Filtro secundario global por cuarto (`Todos | Q1 | Q2 | Q3 | Q4`, exclusivo, default `Todos`):** vive en la barra de filtros (prioridad secundaria) y aplica a **todos los bloques** filtrando cada movimiento por su cuarto según `dia` (con fallback a `Q1` si `dia === null`) y actualizando los contadores de los chips. En `Variables`: en `Todos` mezcla los 4 cuartos con micro-badge `Q1–Q4` por fila y barra de objetivo mensual (`4 × presupuesto_semanal_centavos`); al elegir un `Q` puntual muestra ese cuarto y su presupuesto específico.
+      - **Layout comparativo:** en desktop usa grilla adaptativa de `1 / 2 / 3` columnas (`items-start`), alternando tabla completa (1 bloque) y tabla compacta unificada de 3 columnas con fecha en el subtítulo (`>= 2` bloques, soportando pago rápido en `Pendientes` y sub-grupos por tarjeta en `Tarjetas`). En móvil (`375px`) los chips viven en una tira horizontal scrolleable (`overflow-x-auto`) y los bloques se apilan en 1 columna.
+      - **Buscador global (`Filtrar movimientos...`):** cuando hay texto, busca en los 8 bloques y todos los Q mostrando solo los bloques con coincidencias. No se calcula un total sumado entre bloques seleccionados porque los gastos `tarjeta` en estado `pendiente` aparecen tanto en `Pendientes` como en `Tarjetas`.
+      - Los 8 bloques son:
+        1. **Variables** (`variable`, `ejecutado`, con barra de presupuesto mensual o por cuarto según el filtro de Q)
+        2. **Pendientes (no impactados)** (todo gasto ARS en estado `pendiente`, con pago rápido + `Deshacer`)
+        3. **Fijos impactados** (`fijo`, `ejecutado`)
+        4. **Únicos** (`unico`, `ejecutado`)
+        5. **Servicios** (`servicio`, `ejecutado`)
+        6. **Tarjetas de terceros** (`tarjeta` con `es_tercero = true`, incluyendo pendientes y ejecutados, con desglose por tarjeta)
+        7. **Tarjetas propias** (`tarjeta` con `es_tercero = false`, incluyendo pendientes y ejecutados, con subtotal conjunto y desglose por tarjeta)
+        8. **Gastos USD tarjeta** (`tarjeta_usd`, bloque informativo aparte en USD)
+    - **`Comparar Qs`:** vista dedicada para comparar `Variables` entre cuartos (`Q1–Q4`) lado a lado, con todos los cuartos activos por defecto en desktop, toggles `Q1–Q4` + acciones rápidas **`Todos` / `Ninguno`** para limpiar y comparar 2–3 cuartos en 1 clic, y selector segmentado `Q1–Q4` + `Ver todos` en móvil.
 
 ### 7. Flujo "Iniciar Nuevo Mes" (Wizard de 2 pasos)
 Al crear el período `YYYY-MM` siguiente (`NewMonthModal` + `GET /api/periodos/:periodo/preview-siguiente` + `POST /api/periodos/:periodo/iniciar-siguiente`, ejecutado de forma atómica en un `db.batch()` de D1):
@@ -147,7 +155,8 @@ Al crear el período `YYYY-MM` siguiente (`NewMonthModal` + `GET /api/periodos/:
 | `src/server/routes/periodos.ts` | Endpoints Hono para períodos, dashboard consolidado, saldos reales, preview/inicio atómico de mes y preview/generación de pendientes faltantes. |
 | `src/server/routes/config.ts` | Endpoints Hono para ABM de tarjetas (con soft-delete), maestro, suscripciones, categorías, formas de pago (con precarga automática), templates de carga rápida y exportación `.json`/`.csv`. |
 | `src/client/pages/Dashboard.tsx` | Panel de control de resultados: indicadores KPI, cuartos Q1–Q4, conciliación de saldos reales y suscripciones del mes. |
-| `src/client/pages/Movimientos.tsx` | Vista de movimientos del período: comparación side-by-side de variables Q1–Q4 (y selector segmentado móvil) + bloques colapsables del período. |
+| `src/client/pages/Movimientos.tsx` | Vista de movimientos del período con dos tabs: `Por bloques` (selector multi-toggle de los 8 bloques, grilla comparativa y filtro global `Todos \| Q1–Q4`) y `Comparar Qs` (comparación side-by-side de variables Q1–Q4). |
+| `src/client/movimientos.ts` | Lógica pura de filtrado, metadatos de los 8 bloques, default de bloques con movimientos y construcción de vistas `Por bloques` y `Comparar Qs`. |
 | `src/client/pages/Pendientes.tsx` | Lista de pendientes (incluyendo USD), pago en 1 clic, pago en lote de tarjetas y edición/borrado. |
 | `src/client/pages/Config.tsx` | Contenedor de tabs de configuración ordenadas por uso y `ConfirmDialog` compartido. |
 | `src/client/pages/config/MaestroTab.tsx` | ABM de reglas recurrentes y modal de preview/confirmación para generar pendientes en el período actual. |
