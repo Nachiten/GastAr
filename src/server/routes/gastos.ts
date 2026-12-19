@@ -310,6 +310,27 @@ export const gastosRoute = new Hono<AppEnv>()
 
     return c.json({ actualizadosCount: actualizados.length });
   })
+  .delete('/pendientes', async (c) => {
+    const db = c.get('db');
+    const userEmail = c.get('userEmail');
+    const periodoParam = c.req.query('periodo');
+    if (!periodoParam || !periodoRegex.test(periodoParam)) {
+      return c.json({ error: 'Período inválido (YYYY-MM)' }, 400);
+    }
+
+    const deleted = await db
+      .delete(gastos)
+      .where(
+        and(
+          eq(gastos.userEmail, userEmail),
+          eq(gastos.periodo, periodoParam),
+          eq(gastos.estado, 'pendiente'),
+        ),
+      )
+      .returning({ id: gastos.id });
+
+    return c.json({ deletedCount: deleted.length });
+  })
   .delete('/:id', async (c) => {
     const db = c.get('db');
     const userEmail = c.get('userEmail');

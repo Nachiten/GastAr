@@ -1045,4 +1045,131 @@ describe('API Hono + D1 (integración)', () => {
       ]);
     });
   });
+
+  describe('Eliminación masiva de pendientes (DELETE /api/gastos/pendientes)', () => {
+    it('elimina únicamente pendientes del usuario y período indicado sin afectar ejecutados ni otros períodos/usuarios', async () => {
+      const envA = envFor('nacho@test.com');
+      const envB = envFor('ary@test.com');
+
+      // Períodos de Alice y Bob
+      await req('/api/periodos', {
+        method: 'POST',
+        env: envA,
+        body: { periodo: '2026-12', saldoInicialCentavos: 0, sueldoCentavos: 100_000_00 },
+      });
+      await req('/api/periodos', {
+        method: 'POST',
+        env: envA,
+        body: { periodo: '2027-01', saldoInicialCentavos: 0, sueldoCentavos: 100_000_00 },
+      });
+      await req('/api/periodos', {
+        method: 'POST',
+        env: envB,
+        body: { periodo: '2026-12', saldoInicialCentavos: 0, sueldoCentavos: 100_000_00 },
+      });
+
+      const tRes = await req('/api/config/tarjetas', {
+        method: 'POST',
+        env: envA,
+        body: { nombre: 'Visa', esTercero: false },
+      });
+      const { tarjeta } = (await tRes.json()) as { tarjeta: { id: number } };
+
+      // Alice 2026-12: 2 pendientes (1 ARS + 1 tarjeta_usd) y 1 ejecutado
+      await req('/api/gastos', {
+        method: 'POST',
+        env: envA,
+        body: {
+          periodo: '2026-12',
+          precioCentavos: 10_000_00,
+          descripcion: 'Pendiente ARS',
+          tipo: 'fijo',
+          estado: 'pendiente',
+        },
+      });
+      await req('/api/gastos', {
+        method: 'POST',
+        env: envA,
+        body: {
+          periodo: '2026-12',
+          precioCentavos: 15_00,
+          descripcion: 'Pendiente USD',
+          tipo: 'tarjeta_usd',
+          tarjetaId: tarjeta.id,
+          estado: 'pendiente',
+        },
+      });
+      await req('/api/gastos', {
+        method: 'POST',
+        env: envA,
+        body: {
+          periodo: '2026-12',
+          precioCentavos: 5_000_00,
+          descripcion: 'Ejecutado',
+          tipo: 'variable',
+          estado: 'ejecutado',
+        },
+      });
+
+      // Alice 2027-01: 1 pendiente (no debe tocarse)
+      await req('/api/gastos', {
+        method: 'POST',
+        env: envA,
+        body: {
+          periodo: '2027-01',
+          precioCentavos: 20_000_00,
+          descripcion: 'Pendiente Enero',
+          tipo: 'fijo',
+          estado: 'pendiente',
+        },
+      });
+
+      // Bob 2026-12: 1 pendiente (no debe tocarse)
+      await req('/api/gastos', {
+        method: 'POST',
+        env: envB,
+        body: {
+          periodo: '2026-12',
+          precioCentavos: 30_000_00,
+          descripcion: 'Pendiente Bob',
+          tipo: 'fijo',
+          estado: 'pendiente',
+        },
+      });
+
+      // Período inválido → 400
+      const badRes = await req('/api/gastos/pendientes?periodo=invalido', {
+        method: 'DELETE',
+        env: envA,
+      });
+      expect(badRes.status).toBe(400);
+
+      // Eliminar pendientes de Alice 2026-12
+      const delRes = await req('/api/gastos/pendientes?periodo=2026-12', {
+        method: 'DELETE',
+        env: envA,
+      });
+      expect(delRes.status).toBe(200);
+      expect(await delRes.json()).toEqual({ deletedCount: 2 });
+
+      // Alice 2026-12 conserva su ejecutado
+      const aliceDic = (await (
+        await req('/api/gastos?periodo=2026-12', { env: envA })
+      ).json()) as { gastos: Array<{ descripcion: string; estado: string }> };
+      expect(aliceDic.gastos).toHaveLength(1);
+      expect(aliceDic.gastos[0]?.descripcion).toBe('Ejecutado');
+
+      // Alice 2027-01 intacto
+      const aliceEne = (await (
+        await req('/api/gastos?periodo=2027-01', { env: envA })
+      ).json()) as { gastos: Array<{ descripcion: string }> };
+      expect(aliceEne.gastos).toHaveLength(1);
+
+      // Bob 2026-12 intacto
+      const bobDic = (await (
+        await req('/api/gastos?periodo=2026-12', { env: envB })
+      ).json()) as { gastos: Array<{ descripcion: string }> };
+      expect(bobDic.gastos).toHaveLength(1);
+    });
+  });
 });
