@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import type { FrecuenciaMaestro, TipoMaestro } from '../../../db/schema';
 import type { GastoPendienteGenerado, ReglaMaestroInput } from '../../../domain/recurrencia';
@@ -14,6 +14,7 @@ import {
   parseMontoACentavos,
 } from '../../format';
 import { EditModal } from '../../components/EditModal';
+import { useModalA11y } from '../../components/useModalA11y';
 import type { CategoriaRow } from './CategoriasTab';
 
 interface PreviewGenerar {
@@ -85,7 +86,7 @@ function MaestroFields({
             placeholder="Ej. Psico, Alquiler, Luz"
             value={form.nombre}
             onChange={(e) => setForm((f) => ({ ...f, nombre: e.target.value }))}
-            className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+            className="app-canvas w-full rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-[var(--accent-border)]"
           />
         </div>
         <div>
@@ -99,7 +100,7 @@ function MaestroFields({
             placeholder="Ej. 45.000"
             value={form.monto}
             onChange={(e) => setForm((f) => ({ ...f, monto: formatMontoInput(e.target.value) }))}
-            className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+            className="app-canvas w-full rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-[var(--accent-border)]"
           />
         </div>
         <div>
@@ -110,7 +111,7 @@ function MaestroFields({
             id={`${idPrefix}-categoria`}
             value={form.categoria}
             onChange={(e) => setForm((f) => ({ ...f, categoria: e.target.value }))}
-            className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+            className="app-canvas w-full rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-[var(--accent-border)]"
           >
             <option value="">Sin categoría</option>
             {categorias.map((c) => (
@@ -134,7 +135,7 @@ function MaestroFields({
             id={`${idPrefix}-tipo`}
             value={form.tipo}
             onChange={(e) => setForm((f) => ({ ...f, tipo: e.target.value as TipoMaestro }))}
-            className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+            className="app-canvas w-full rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-[var(--accent-border)]"
           >
             <option value="fijo">Fijo (monto exacto)</option>
             <option value="servicio">Servicio (estimado mes ant.)</option>
@@ -150,7 +151,7 @@ function MaestroFields({
             onChange={(e) =>
               setForm((f) => ({ ...f, frecuencia: e.target.value as FrecuenciaMaestro }))
             }
-            className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+            className="app-canvas w-full rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-[var(--accent-border)]"
           >
             <option value="mensual">Mensual (día del mes)</option>
             <option value="semanal">Semanal (día de semana)</option>
@@ -167,7 +168,7 @@ function MaestroFields({
               id={`${idPrefix}-dia-semana`}
               value={form.diaSemana}
               onChange={(e) => setForm((f) => ({ ...f, diaSemana: e.target.value }))}
-              className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+              className="app-canvas w-full rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-[var(--accent-border)]"
             >
               {DIAS_SEMANA_ES.map((d, idx) => (
                 <option key={d} value={idx}>
@@ -190,7 +191,7 @@ function MaestroFields({
               max={31}
               value={form.diaMes}
               onChange={(e) => setForm((f) => ({ ...f, diaMes: e.target.value }))}
-              className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+              className="app-canvas w-full rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-[var(--accent-border)]"
             />
           </div>
         )}
@@ -207,7 +208,7 @@ function MaestroFields({
               max={31}
               value={form.cantidad}
               onChange={(e) => setForm((f) => ({ ...f, cantidad: e.target.value }))}
-              className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+              className="app-canvas w-full rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-[var(--accent-border)]"
             />
           </div>
         )}
@@ -248,15 +249,13 @@ export function MaestroTab({
   const [createForm, setCreateForm] = useState<MaestroFormState>(EMPTY_FORM);
   const [editing, setEditing] = useState<ReglaMaestroInput | null>(null);
   const [editForm, setEditForm] = useState<MaestroFormState>(EMPTY_FORM);
+  const [editError, setEditError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!previewOpen) return;
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape' && !generating && !previewLoading) setPreviewOpen(false);
-    }
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [previewOpen, generating, previewLoading]);
+  const { titleId: previewTitleId, containerRef: previewContainerRef } = useModalA11y({
+    open: previewOpen && Boolean(periodoActual),
+    onClose: () => setPreviewOpen(false),
+    disabled: generating || previewLoading,
+  });
 
   async function createMaestro(e: React.FormEvent) {
     e.preventDefault();
@@ -271,19 +270,19 @@ export function MaestroTab({
       await readJsonOrThrow(res);
       setCreateForm(EMPTY_FORM);
       await onReload();
-      onNotice('Plantilla agregada');
+      onNotice('Regla de Fijos y Servicios agregada');
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'Error guardando plantilla');
+      onError(err instanceof Error ? err.message : 'Error guardando regla');
     }
   }
 
   async function updateMaestro(e: React.FormEvent) {
     e.preventDefault();
     if (!editing) return;
-    onError(null);
+    setEditError(null);
     const payload = buildPayload(editForm);
     if (!payload) {
-      onError('Completá nombre y monto válido');
+      setEditError('Completá nombre y monto válido');
       return;
     }
     try {
@@ -293,10 +292,11 @@ export function MaestroTab({
       });
       await readJsonOrThrow(res);
       setEditing(null);
+      setEditError(null);
       await onReload();
-      onNotice('Plantilla actualizada');
+      onNotice('Regla actualizada');
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'Error guardando plantilla');
+      setEditError(err instanceof Error ? err.message : 'Error guardando regla');
     }
   }
 
@@ -310,7 +310,7 @@ export function MaestroTab({
       await readJsonOrThrow(res);
       await onReload();
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'No se pudo actualizar la plantilla');
+      onError(err instanceof Error ? err.message : 'No se pudo actualizar la regla');
     }
   }
 
@@ -367,7 +367,7 @@ export function MaestroTab({
     <div className="space-y-4">
       <form
         onSubmit={createMaestro}
-        className="space-y-3 rounded-2xl border border-zinc-800/80 bg-[#0d0d12] p-4"
+        className="app-surface space-y-3 rounded-2xl border p-4"
       >
         <h2 className="text-sm font-semibold text-zinc-100">Nueva regla de Fijo o Servicio</h2>
         <MaestroFields
@@ -379,30 +379,30 @@ export function MaestroTab({
         <div className="flex justify-end">
           <button
             type="submit"
-            className="neon-glow inline-flex items-center gap-1.5 rounded-xl bg-purple-600 px-4 py-2 text-sm font-semibold text-white hover:bg-purple-500"
+            className="btn-primary inline-flex min-h-11 items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold transition sm:min-h-9"
           >
             <Plus className="h-4 w-4" />
-            Agregar plantilla
+            Agregar regla
           </button>
         </div>
       </form>
 
-      <div className="space-y-2">
+      <div className="app-surface divide-y divide-zinc-800/70 rounded-2xl border">
         {maestro.length === 0 ? (
-          <p className="rounded-2xl border border-zinc-800/80 bg-[#0d0d12] p-6 text-center text-xs text-zinc-500">
-            Sin plantillas en el maestro.
+          <p className="p-6 text-center text-xs text-zinc-400">
+            Sin reglas de Fijos y Servicios cargadas.
           </p>
         ) : (
           maestro.map((m) => (
             <div
               key={m.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-zinc-800/80 bg-[#0d0d12] px-4 py-3"
+              className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"
             >
               <div>
                 <div className="flex items-center gap-2">
                   <span
                     className={`text-sm font-semibold ${
-                      m.activo ? 'text-zinc-100' : 'text-zinc-500 line-through'
+                      m.activo ? 'text-zinc-100' : 'text-zinc-400 line-through'
                     }`}
                   >
                     {m.nombre}
@@ -411,7 +411,7 @@ export function MaestroTab({
                     {formatTipoGasto(m.tipo)}
                   </span>
                 </div>
-                <p className="text-xs text-zinc-500">
+                <p className="text-xs text-zinc-400 tabular-nums">
                   {formatArs(m.montoCentavos)} ·{' '}
                   {m.frecuencia === 'semanal'
                     ? `Semanal (${DIAS_SEMANA_ES[m.diaSemana ?? 0]})`
@@ -421,17 +421,18 @@ export function MaestroTab({
                   {m.categoria ? ` · ${m.categoria}` : ''}
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => void toggleActivo(m)}
-                  className="rounded-lg border border-zinc-800 px-2.5 py-1 text-xs text-zinc-300 hover:bg-zinc-900"
+                  className="min-h-11 rounded-lg border border-zinc-800 px-3 py-1 text-xs text-zinc-300 hover:bg-zinc-900 sm:min-h-8 sm:px-2.5"
                 >
                   {m.activo ? 'Pausar' : 'Activar'}
                 </button>
                 <button
                   type="button"
                   onClick={() => {
+                    setEditError(null);
                     setEditing(m);
                     setEditForm({
                       nombre: m.nombre,
@@ -444,7 +445,7 @@ export function MaestroTab({
                       cantidad: m.cantidadMensual !== null ? String(m.cantidadMensual) : '2',
                     });
                   }}
-                  className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 sm:min-h-8 sm:min-w-8"
                   title="Editar"
                   aria-label={`Editar ${m.nombre}`}
                 >
@@ -454,8 +455,8 @@ export function MaestroTab({
                   type="button"
                   onClick={() =>
                     onAskDelete({
-                      title: 'Eliminar plantilla',
-                      description: `¿Seguro que querés eliminar "${m.nombre}" del maestro? Los gastos ya generados no se borrarán.`,
+                      title: 'Eliminar regla',
+                      description: `¿Seguro que querés eliminar "${m.nombre}" de tus reglas de Fijos y Servicios? Los gastos ya generados no se borrarán.`,
                       onConfirm: async () => {
                         const res = await client.api.config.maestro[':id'].$delete({
                           param: { id: String(m.id) },
@@ -465,7 +466,7 @@ export function MaestroTab({
                       },
                     })
                   }
-                  className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-red-400"
+                  className="ml-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-zinc-400 hover:bg-red-500/15 hover:text-red-400 sm:min-h-8 sm:min-w-8"
                   title="Eliminar"
                   aria-label={`Eliminar ${m.nombre}`}
                 >
@@ -482,7 +483,7 @@ export function MaestroTab({
           <button
             type="button"
             onClick={() => void abrirPreviewGenerar()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-purple-600/40 bg-purple-600/10 px-3.5 py-2 text-xs font-semibold text-purple-200 transition hover:border-purple-600/65 hover:bg-purple-600/20"
+            className="btn-accent-soft inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition"
           >
             <Sparkles className="h-3.5 w-3.5" />
             Generar pendientes en {formatPeriodoLabel(periodoActual)}
@@ -495,15 +496,19 @@ export function MaestroTab({
           className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 backdrop-blur-xs sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
+          aria-labelledby={previewTitleId}
           onClick={(e) => {
             if (e.target === e.currentTarget && !generating && !previewLoading) setPreviewOpen(false);
           }}
         >
-          <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-zinc-800 bg-[#0d0d12] p-5 shadow-2xl sm:rounded-2xl">
+          <div
+            ref={previewContainerRef}
+            className="app-surface max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border p-5 shadow-2xl sm:rounded-2xl"
+          >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-purple-400" />
-                <h2 className="text-base font-semibold text-zinc-100">
+                <Sparkles className="text-accent h-4 w-4" />
+                <h2 id={previewTitleId} className="text-base font-semibold text-zinc-100">
                   Generar pendientes en {formatPeriodoLabel(periodoActual)}
                 </h2>
               </div>
@@ -511,7 +516,7 @@ export function MaestroTab({
                 type="button"
                 disabled={generating}
                 onClick={() => setPreviewOpen(false)}
-                className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 sm:min-h-9 sm:min-w-9"
                 aria-label="Cerrar"
               >
                 <X className="h-4 w-4" />
@@ -525,25 +530,25 @@ export function MaestroTab({
             {!previewLoading && previewData && (
               <div className="mt-4 space-y-4">
                 <div className="grid grid-cols-3 gap-2 text-center">
-                  <div className="rounded-xl border border-zinc-800 bg-[#09090b] p-2.5">
+                  <div className="app-canvas rounded-xl border border-zinc-800 p-2.5">
                     <p className="text-[11px] text-zinc-400">Total del mes</p>
-                    <p className="mt-0.5 text-lg font-bold text-zinc-100">
+                    <p className="mt-0.5 text-lg font-bold text-zinc-100 tabular-nums">
                       {previewData.totalCount}
                     </p>
                   </div>
-                  <div className="rounded-xl border border-purple-500/35 bg-purple-500/10 p-2.5">
-                    <p className="text-[11px] text-purple-300">A generar</p>
-                    <p className="mt-0.5 text-lg font-bold text-purple-200">
+                  <div className="border-accent bg-accent-soft rounded-xl border p-2.5">
+                    <p className="text-accent text-[11px]">A generar</p>
+                    <p className="text-accent mt-0.5 text-lg font-bold tabular-nums">
                       {previewData.aGenerarCount}
                     </p>
                   </div>
-                  <div className="rounded-xl border border-zinc-800 bg-[#09090b] p-2.5">
+                  <div className="app-canvas rounded-xl border border-zinc-800 p-2.5">
                     <p className="text-[11px] text-zinc-400">Existentes + pasados</p>
-                    <p className="mt-0.5 text-lg font-bold text-zinc-300">
+                    <p className="mt-0.5 text-lg font-bold text-zinc-300 tabular-nums">
                       {previewData.yaExistentesCount + previewData.pasadosCount}
                     </p>
                     {(previewData.yaExistentesCount > 0 || previewData.pasadosCount > 0) && (
-                      <p className="text-[10px] text-zinc-500">
+                      <p className="text-[10px] text-zinc-400 tabular-nums">
                         {previewData.yaExistentesCount} exist. · {previewData.pasadosCount} pas.
                       </p>
                     )}
@@ -551,25 +556,25 @@ export function MaestroTab({
                 </div>
 
                 {previewData.items.length === 0 ? (
-                  <p className="rounded-xl border border-zinc-800 bg-[#09090b] px-4 py-5 text-center text-xs text-zinc-400">
+                  <p className="app-canvas rounded-xl border border-zinc-800 px-4 py-5 text-center text-xs text-zinc-400">
                     Todas las reglas activas ya fueron generadas en este mes. No hay nada nuevo por
                     agregar.
                   </p>
                 ) : (
-                  <div className="max-h-60 space-y-1.5 overflow-y-auto rounded-xl border border-zinc-800 bg-[#09090b] p-2.5">
+                  <div className="app-canvas max-h-60 divide-y divide-zinc-800/70 overflow-y-auto rounded-xl border border-zinc-800">
                     {previewData.items.map((item, idx) => (
                       <div
                         key={`${item.reglaOrigenId}-${item.dia ?? idx}`}
-                        className="flex items-center justify-between gap-2 rounded-lg border border-zinc-800/70 bg-[#0d0d12] px-3 py-2 text-xs"
+                        className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
                       >
                         <div className="min-w-0">
                           <p className="truncate font-medium text-zinc-100">{item.descripcion}</p>
-                          <p className="text-zinc-500">
+                          <p className="text-zinc-400">
                             {formatFechaCorta(item.dia)} · {formatTipoGasto(item.tipo)}
                             {item.esEstimado ? ' · estimado' : ''}
                           </p>
                         </div>
-                        <span className="shrink-0 font-semibold text-zinc-200">
+                        <span className="shrink-0 font-semibold text-zinc-200 tabular-nums">
                           {formatArs(item.precioCentavos)}
                         </span>
                       </div>
@@ -591,7 +596,7 @@ export function MaestroTab({
                       type="button"
                       disabled={generating}
                       onClick={() => void confirmarGenerarEnPeriodoActual()}
-                      className="neon-glow rounded-xl bg-purple-600 px-4 py-2 text-sm font-semibold text-white hover:bg-purple-500 disabled:opacity-50"
+                      className="btn-primary rounded-xl px-4 py-2 text-sm font-semibold transition disabled:opacity-50"
                     >
                       {generating
                         ? 'Generando...'
@@ -607,8 +612,12 @@ export function MaestroTab({
 
       <EditModal
         open={Boolean(editing)}
-        title="Editar regla recurrente"
-        onClose={() => setEditing(null)}
+        title="Editar regla de Fijos y Servicios"
+        error={editError}
+        onClose={() => {
+          setEditError(null);
+          setEditing(null);
+        }}
       >
         <form onSubmit={updateMaestro} className="space-y-4">
           <MaestroFields
@@ -620,14 +629,17 @@ export function MaestroTab({
           <div className="flex justify-end gap-2">
             <button
               type="button"
-              onClick={() => setEditing(null)}
+              onClick={() => {
+                setEditError(null);
+                setEditing(null);
+              }}
               className="rounded-xl border border-zinc-800 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-900"
             >
               Cancelar
             </button>
             <button
               type="submit"
-              className="neon-glow rounded-xl bg-purple-600 px-4 py-2 text-sm font-semibold text-white hover:bg-purple-500"
+              className="btn-primary rounded-xl px-4 py-2 text-sm font-semibold transition"
             >
               Guardar cambios
             </button>

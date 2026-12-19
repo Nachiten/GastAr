@@ -87,7 +87,7 @@ function TemplateFields({
                 descripcion: autoFillDesc && !f.descripcion ? val : f.descripcion,
               }));
             }}
-            className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+            className="app-canvas w-full rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-[var(--accent-border)]"
           />
         </div>
         <div>
@@ -100,7 +100,7 @@ function TemplateFields({
             placeholder="Ej. Rendimientos MP"
             value={form.descripcion}
             onChange={(e) => setForm((f) => ({ ...f, descripcion: e.target.value }))}
-            className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+            className="app-canvas w-full rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-[var(--accent-border)]"
           />
         </div>
         <div>
@@ -111,7 +111,7 @@ function TemplateFields({
             id={`${idPrefix}-cat`}
             value={form.categoria}
             onChange={(e) => setForm((f) => ({ ...f, categoria: e.target.value }))}
-            className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+            className="app-canvas w-full rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-[var(--accent-border)]"
           >
             <option value="">Sin categoría</option>
             {categorias.map((c) => (
@@ -135,7 +135,7 @@ function TemplateFields({
             id={`${idPrefix}-tipo`}
             value={form.tipo}
             onChange={(e) => setForm((f) => ({ ...f, tipo: e.target.value as TipoGasto }))}
-            className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+            className="app-canvas w-full rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-[var(--accent-border)]"
           >
             {TIPOS.map(([value, label]) => (
               <option key={value} value={value}>
@@ -152,7 +152,7 @@ function TemplateFields({
             id={`${idPrefix}-fp`}
             value={form.formaPago}
             onChange={(e) => setForm((f) => ({ ...f, formaPago: e.target.value }))}
-            className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+            className="app-canvas w-full rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-[var(--accent-border)]"
           >
             {formasPago.map((fp) => (
               <option key={fp.id} value={fp.nombre}>
@@ -173,7 +173,7 @@ function TemplateFields({
             type="checkbox"
             checked={form.esNegativo}
             onChange={(e) => setForm((f) => ({ ...f, esNegativo: e.target.checked }))}
-            className="h-4 w-4 accent-purple-500"
+            className="h-4 w-4 accent-[var(--accent)]"
           />
           Monto negativo (rendimiento / reintegro)
         </label>
@@ -195,6 +195,7 @@ export function TemplatesTab({
   const [createForm, setCreateForm] = useState<TemplateFormState>(EMPTY_TEMPLATE);
   const [editing, setEditing] = useState<TemplateRow | null>(null);
   const [editForm, setEditForm] = useState<TemplateFormState>(EMPTY_TEMPLATE);
+  const [editError, setEditError] = useState<string | null>(null);
 
   async function createTemplate(e: React.FormEvent) {
     e.preventDefault();
@@ -226,11 +227,12 @@ export function TemplatesTab({
 
   async function updateTemplate(e: React.FormEvent) {
     e.preventDefault();
-    if (!editing || !editForm.label.trim() || !editForm.descripcion.trim()) {
-      onError('Completá el nombre del chip y la descripción');
+    if (!editing) return;
+    setEditError(null);
+    if (!editForm.label.trim() || !editForm.descripcion.trim()) {
+      setEditError('Completá el nombre del chip y la descripción');
       return;
     }
-    onError(null);
     try {
       const res = await client.api.config.templates[':id'].$patch({
         param: { id: String(editing.id) },
@@ -245,11 +247,12 @@ export function TemplatesTab({
       });
       await readJsonOrThrow(res);
       setEditing(null);
+      setEditError(null);
       await onReload();
       onRefreshDashboard();
       onNotice('Template actualizado');
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'Error guardando template');
+      setEditError(err instanceof Error ? err.message : 'Error guardando template');
     }
   }
 
@@ -257,7 +260,7 @@ export function TemplatesTab({
     <div className="space-y-4">
       <form
         onSubmit={createTemplate}
-        className="space-y-3 rounded-2xl border border-zinc-800/80 bg-[#0d0d12] p-4"
+        className="app-surface space-y-3 rounded-2xl border p-4"
       >
         <h2 className="text-sm font-semibold text-zinc-100">Nuevo template de carga rápida</h2>
         <TemplateFields
@@ -271,7 +274,7 @@ export function TemplatesTab({
         <div className="flex justify-end">
           <button
             type="submit"
-            className="neon-glow inline-flex items-center gap-1.5 rounded-xl bg-purple-600 px-4 py-2 text-sm font-semibold text-white hover:bg-purple-500"
+            className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold transition"
           >
             <Plus className="h-4 w-4" />
             Agregar template
@@ -279,39 +282,40 @@ export function TemplatesTab({
         </div>
       </form>
 
-      <div className="space-y-2">
+      <div className="app-surface divide-y divide-zinc-800/70 rounded-2xl border">
         {templates.length === 0 ? (
-          <p className="rounded-2xl border border-zinc-800/80 bg-[#0d0d12] p-6 text-center text-xs text-zinc-500">
+          <p className="p-6 text-center text-xs text-zinc-400">
             Sin templates de carga rápida.
           </p>
         ) : (
           templates.map((t) => (
             <div
               key={t.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-zinc-800/80 bg-[#0d0d12] px-4 py-3"
+              className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"
             >
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="inline-flex items-center gap-1 rounded-full border border-purple-500/30 bg-purple-500/10 px-2.5 py-0.5 text-xs font-medium text-purple-300">
+                  <span className="border-accent bg-accent-soft text-accent inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium">
                     <Sparkles className="h-3 w-3" />
                     {t.label}
                   </span>
                   <span className="text-sm font-medium text-zinc-200">{t.descripcion}</span>
                   {t.esNegativo && (
-                    <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-[11px] text-purple-300">
+                    <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
                       negativo (-)
                     </span>
                   )}
                 </div>
-                <p className="mt-0.5 text-xs text-zinc-500">
+                <p className="mt-0.5 text-xs text-zinc-400">
                   {formatTipoGasto(t.tipo)} · {t.formaPago}
                   {t.categoria ? ` · ${t.categoria}` : ''}
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => {
+                    setEditError(null);
                     setEditing(t);
                     setEditForm({
                       label: t.label,
@@ -322,7 +326,7 @@ export function TemplatesTab({
                       esNegativo: t.esNegativo,
                     });
                   }}
-                  className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 sm:min-h-8 sm:min-w-8"
                   title="Editar"
                   aria-label={`Editar ${t.label}`}
                 >
@@ -345,7 +349,7 @@ export function TemplatesTab({
                       },
                     })
                   }
-                  className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-red-400"
+                  className="ml-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-zinc-400 hover:bg-red-500/15 hover:text-red-400 sm:min-h-8 sm:min-w-8"
                   title="Eliminar"
                   aria-label={`Eliminar ${t.label}`}
                 >
@@ -360,7 +364,11 @@ export function TemplatesTab({
       <EditModal
         open={Boolean(editing)}
         title="Editar template de carga rápida"
-        onClose={() => setEditing(null)}
+        error={editError}
+        onClose={() => {
+          setEditError(null);
+          setEditing(null);
+        }}
       >
         <form onSubmit={updateTemplate} className="space-y-4">
           <TemplateFields
@@ -373,14 +381,17 @@ export function TemplatesTab({
           <div className="flex justify-end gap-2">
             <button
               type="button"
-              onClick={() => setEditing(null)}
+              onClick={() => {
+                setEditError(null);
+                setEditing(null);
+              }}
               className="rounded-xl border border-zinc-800 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-900"
             >
               Cancelar
             </button>
             <button
               type="submit"
-              className="neon-glow rounded-xl bg-purple-600 px-4 py-2 text-sm font-semibold text-white hover:bg-purple-500"
+              className="btn-primary rounded-xl px-4 py-2 text-sm font-semibold transition"
             >
               Guardar cambios
             </button>

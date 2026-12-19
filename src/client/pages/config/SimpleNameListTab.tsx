@@ -63,11 +63,15 @@ export function SimpleNameListTab({
   const [nombre, setNombre] = useState('');
   const [editing, setEditing] = useState<SimpleNameRow | null>(null);
   const [eNombre, setENombre] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     onError(null);
-    if (!nombre.trim()) return;
+    if (!nombre.trim()) {
+      onError(`Ingresá un valor para ${fieldLabel.toLowerCase()}`);
+      return;
+    }
     try {
       await onCreate(nombre.trim());
       setNombre('');
@@ -81,16 +85,21 @@ export function SimpleNameListTab({
 
   async function handleUpdate(e: React.FormEvent) {
     e.preventDefault();
-    if (!editing || !eNombre.trim()) return;
-    onError(null);
+    if (!editing) return;
+    setEditError(null);
+    if (!eNombre.trim()) {
+      setEditError(`Ingresá un valor para ${fieldLabel.toLowerCase()}`);
+      return;
+    }
     try {
       await onUpdate(editing.id, eNombre.trim());
       setEditing(null);
+      setEditError(null);
       await onReload();
       onRefreshDashboard();
       onNotice(updatedNotice);
     } catch (err) {
-      onError(err instanceof Error ? err.message : errorFallback);
+      setEditError(err instanceof Error ? err.message : errorFallback);
     }
   }
 
@@ -98,10 +107,10 @@ export function SimpleNameListTab({
     <div className="space-y-4">
       <form
         onSubmit={handleCreate}
-        className="rounded-2xl border border-zinc-800/80 bg-[#0d0d12] p-4"
+        className="app-surface rounded-2xl border p-4"
       >
         <h2 className="text-sm font-semibold text-zinc-100">{heading}</h2>
-        {subtitle && <p className="mt-0.5 text-xs text-zinc-500">{subtitle}</p>}
+        {subtitle && <p className="mt-0.5 text-xs text-zinc-400">{subtitle}</p>}
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <div className="min-w-[200px] flex-1">
             <label htmlFor={`${idPrefix}-create`} className="mb-1 block text-xs text-zinc-400">
@@ -113,12 +122,12 @@ export function SimpleNameListTab({
               placeholder={placeholder}
               value={nombre}
               onChange={(e) => setNombre(e.target.value)}
-              className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+              className="app-canvas w-full rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-[var(--accent-border)]"
             />
           </div>
           <button
             type="submit"
-            className="neon-glow inline-flex items-center gap-1.5 rounded-xl bg-purple-600 px-4 py-2 text-sm font-semibold text-white hover:bg-purple-500"
+            className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold transition"
           >
             <Plus className="h-4 w-4" />
             Agregar
@@ -126,26 +135,27 @@ export function SimpleNameListTab({
         </div>
       </form>
 
-      <div className="space-y-2">
+      <div className="app-surface divide-y divide-zinc-800/70 rounded-2xl border">
         {items.length === 0 ? (
-          <p className="rounded-2xl border border-zinc-800/80 bg-[#0d0d12] p-6 text-center text-xs text-zinc-500">
+          <p className="p-6 text-center text-xs text-zinc-400">
             {emptyText}
           </p>
         ) : (
           items.map((item) => (
             <div
               key={item.id}
-              className="flex items-center justify-between gap-2 rounded-2xl border border-zinc-800/80 bg-[#0d0d12] px-4 py-3"
+              className="flex items-center justify-between gap-2 px-4 py-3"
             >
               <span className="text-sm font-semibold text-zinc-100">{item.nombre}</span>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => {
+                    setEditError(null);
                     setEditing(item);
                     setENombre(item.nombre);
                   }}
-                  className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 sm:min-h-8 sm:min-w-8"
                   title="Editar"
                   aria-label={`Editar ${item.nombre}`}
                 >
@@ -165,7 +175,7 @@ export function SimpleNameListTab({
                       },
                     })
                   }
-                  className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-red-400"
+                  className="ml-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-zinc-400 hover:bg-red-500/15 hover:text-red-400 sm:min-h-8 sm:min-w-8"
                   title="Eliminar"
                   aria-label={`Eliminar ${item.nombre}`}
                 >
@@ -177,7 +187,15 @@ export function SimpleNameListTab({
         )}
       </div>
 
-      <EditModal open={Boolean(editing)} title={editTitle} onClose={() => setEditing(null)}>
+      <EditModal
+        open={Boolean(editing)}
+        title={editTitle}
+        error={editError}
+        onClose={() => {
+          setEditError(null);
+          setEditing(null);
+        }}
+      >
         <form onSubmit={handleUpdate} className="space-y-4">
           <div>
             <label htmlFor={`${idPrefix}-edit`} className="mb-1 block text-xs text-zinc-400">
@@ -189,20 +207,23 @@ export function SimpleNameListTab({
               autoFocus
               value={eNombre}
               onChange={(e) => setENombre(e.target.value)}
-              className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+              className="app-canvas w-full rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-100 focus:border-[var(--accent-border)]"
             />
           </div>
           <div className="flex justify-end gap-2">
             <button
               type="button"
-              onClick={() => setEditing(null)}
+              onClick={() => {
+                setEditError(null);
+                setEditing(null);
+              }}
               className="rounded-xl border border-zinc-800 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-900"
             >
               Cancelar
             </button>
             <button
               type="submit"
-              className="neon-glow rounded-xl bg-purple-600 px-4 py-2 text-sm font-semibold text-white hover:bg-purple-500"
+              className="btn-primary rounded-xl px-4 py-2 text-sm font-semibold transition"
             >
               Guardar cambios
             </button>

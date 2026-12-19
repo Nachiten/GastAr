@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Clock, LayoutDashboard, Plus, Settings, Sparkles } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Clock, LayoutDashboard, Plus, RotateCcw, Settings, Sparkles, X } from 'lucide-react';
 import type { DashboardCalculado, GastoInput, TarjetaInput } from '../domain/presupuesto';
 import { client, readJsonOrThrow } from './api';
 import { formatMontoInput, parseMontoACentavos } from './format';
@@ -9,8 +9,15 @@ import { Config } from './pages/Config';
 import type { TemplateRow } from './pages/config/TemplatesTab';
 import { QuickAddModal } from './components/QuickAddModal';
 import { NewMonthModal } from './components/NewMonthModal';
+import { applyAccent, readSavedAccent } from './theme';
 
 type Tab = 'dashboard' | 'pendientes' | 'config';
+
+export interface ToastOptions {
+  message: string;
+  undoLabel?: string;
+  onUndo?: () => Promise<void>;
+}
 
 interface DashboardPayload {
   periodo: PeriodoRow;
@@ -27,7 +34,13 @@ interface DashboardPayload {
 export function App() {
   const [tab, setTab] = useState<Tab>('dashboard');
   const [loadingInit, setLoadingInit] = useState(true);
+  const [loadingDashboard, setLoadingDashboard] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Toast global con soporte de Deshacer (F5)
+  const [toast, setToast] = useState<ToastOptions | null>(null);
+  const [undoingToast, setUndoingToast] = useState(false);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [userEmail, setUserEmail] = useState('');
   const [hoy, setHoy] = useState('');
@@ -35,6 +48,33 @@ export function App() {
   const [periodos, setPeriodos] = useState<PeriodoRow[]>([]);
   const [periodoSeleccionado, setPeriodoSeleccionado] = useState<string>('');
   const [dashData, setDashData] = useState<DashboardPayload | null>(null);
+
+  useEffect(() => {
+    applyAccent(readSavedAccent());
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  const showToast = useCallback((opts: ToastOptions) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setToast(opts);
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 5500);
+  }, []);
+
+  const dismissToast = useCallback(() => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setToast(null);
+  }, []);
 
   const allPendientes = useMemo(() => {
     if (!dashData) return [];
@@ -93,9 +133,14 @@ export function App() {
   const loadDashboard = useCallback(async (periodo: string) => {
     if (!periodo) return;
     setError(null);
-    const dRes = await client.api.periodos[':periodo'].dashboard.$get({ param: { periodo } });
-    const dJson = await readJsonOrThrow<DashboardPayload>(dRes);
-    setDashData(dJson);
+    setLoadingDashboard(true);
+    try {
+      const dRes = await client.api.periodos[':periodo'].dashboard.$get({ param: { periodo } });
+      const dJson = await readJsonOrThrow<DashboardPayload>(dRes);
+      setDashData(dJson);
+    } finally {
+      setLoadingDashboard(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -179,7 +224,7 @@ export function App() {
 
   if (loadingInit) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#09090b] text-sm text-zinc-400">
+      <div className="app-canvas flex min-h-screen items-center justify-center text-sm text-zinc-400">
         Cargando GastAr...
       </div>
     );
@@ -188,10 +233,10 @@ export function App() {
   // Pantalla de primer ingreso (sin períodos)
   if (periodos.length === 0) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#09090b] p-4">
-        <div className="neon-border w-full max-w-md rounded-3xl bg-[#0d0d12] p-6">
+      <div className="app-canvas flex min-h-screen items-center justify-center p-4">
+        <div className="app-surface-hero w-full max-w-md rounded-3xl border p-6">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-purple-600/20 text-purple-400">
+            <div className="bg-accent-soft text-accent flex h-10 w-10 items-center justify-center rounded-2xl">
               <Sparkles className="h-5 w-5" />
             </div>
             <div>
@@ -202,7 +247,7 @@ export function App() {
 
           <form onSubmit={handleCreateFirstPeriodo} className="mt-6 space-y-4">
             <div>
-              <label htmlFor="first-periodo" className="mb-1 block text-xs font-medium text-zinc-400">
+              <label htmlFor="first-periodo" className="mb-1 block text-xs font-medium text-zinc-300">
                 Período (YYYY-MM)
               </label>
               <input
@@ -211,12 +256,12 @@ export function App() {
                 value={firstPeriodo}
                 onChange={(e) => setFirstPeriodo(e.target.value)}
                 required
-                className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3.5 py-2.5 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+                className="app-canvas w-full rounded-xl border border-zinc-800 px-3.5 py-2.5 text-sm text-zinc-100 focus:border-[var(--accent-border)]"
               />
             </div>
 
             <div>
-              <label htmlFor="first-saldo" className="mb-1 block text-xs font-medium text-zinc-400">
+              <label htmlFor="first-saldo" className="mb-1 block text-xs font-medium text-zinc-300">
                 Saldo inicial consolidado (ARS)
               </label>
               <input
@@ -226,12 +271,15 @@ export function App() {
                 placeholder="0"
                 value={firstSaldo}
                 onChange={(e) => setFirstSaldo(formatMontoInput(e.target.value))}
-                className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3.5 py-2.5 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+                className="app-canvas w-full rounded-xl border border-zinc-800 px-3.5 py-2.5 text-sm text-zinc-100 focus:border-[var(--accent-border)]"
               />
+              <p className="mt-1 text-xs text-zinc-400">
+                Suma de tu efectivo, bancos y billeteras en ARS hoy.
+              </p>
             </div>
 
             <div>
-              <label htmlFor="first-sueldo" className="mb-1 block text-xs font-medium text-zinc-400">
+              <label htmlFor="first-sueldo" className="mb-1 block text-xs font-medium text-zinc-300">
                 Sueldo del mes (ARS)
               </label>
               <input
@@ -242,12 +290,15 @@ export function App() {
                 placeholder="Ej. 1.500.000"
                 value={firstSueldo}
                 onChange={(e) => setFirstSueldo(formatMontoInput(e.target.value))}
-                className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3.5 py-2.5 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+                className="app-canvas w-full rounded-xl border border-zinc-800 px-3.5 py-2.5 text-sm text-zinc-100 focus:border-[var(--accent-border)]"
               />
             </div>
 
             {error && (
-              <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-400">
+              <p
+                role="alert"
+                className="rounded-xl border border-red-500/35 bg-red-500/10 px-3 py-2 text-xs text-red-300"
+              >
                 {error}
               </p>
             )}
@@ -255,7 +306,7 @@ export function App() {
             <button
               type="submit"
               disabled={creatingFirst}
-              className="neon-glow w-full rounded-xl bg-purple-600 py-3 text-sm font-semibold text-white transition hover:bg-purple-500 disabled:opacity-50"
+              className="btn-primary w-full rounded-xl py-3 text-sm font-semibold transition disabled:opacity-50"
             >
               {creatingFirst ? 'Creando período...' : 'Comenzar'}
             </button>
@@ -266,23 +317,23 @@ export function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#09090b] pb-36 text-zinc-100 md:pb-10">
+    <div className="app-canvas min-h-screen pb-36 text-zinc-100 md:pb-10">
       {/* Top Bar Desktop + Mobile Header */}
-      <header className="sticky top-0 z-30 border-b border-zinc-800/80 bg-[#09090b]/90 backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4">
+      <header className="sticky top-0 z-30 border-b border-zinc-800/80 bg-[var(--bg-canvas)]/92 backdrop-blur-md">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-4">
           <div className="flex items-center gap-6">
             <span className="text-lg font-bold tracking-tight text-zinc-100">
-              Gast<span className="text-purple-400">Ar</span>
+              Gast<span className="text-accent">Ar</span>
             </span>
 
             {/* Nav Desktop */}
-            <nav className="hidden items-center gap-1 md:flex">
+            <nav aria-label="Navegación principal" className="hidden items-center gap-1 md:flex">
               <button
                 type="button"
                 onClick={() => setTab('dashboard')}
                 className={`inline-flex items-center gap-2 rounded-xl px-3 py-1.5 text-sm font-medium transition ${
                   tab === 'dashboard'
-                    ? 'bg-purple-500/15 text-purple-300'
+                    ? 'nav-active'
                     : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
                 }`}
               >
@@ -294,14 +345,14 @@ export function App() {
                 onClick={() => setTab('pendientes')}
                 className={`inline-flex items-center gap-2 rounded-xl px-3 py-1.5 text-sm font-medium transition ${
                   tab === 'pendientes'
-                    ? 'bg-purple-500/15 text-purple-300'
+                    ? 'nav-active'
                     : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
                 }`}
               >
                 <Clock className="h-4 w-4" />
                 Pendientes
                 {allPendientes.length > 0 && (
-                  <span className="rounded-full bg-purple-600/30 px-1.5 py-0.5 text-[11px] font-semibold text-purple-200">
+                  <span className="badge-accent rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums">
                     {allPendientes.length}
                   </span>
                 )}
@@ -311,7 +362,7 @@ export function App() {
                 onClick={() => setTab('config')}
                 className={`inline-flex items-center gap-2 rounded-xl px-3 py-1.5 text-sm font-medium transition ${
                   tab === 'config'
-                    ? 'bg-purple-500/15 text-purple-300'
+                    ? 'nav-active'
                     : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
                 }`}
               >
@@ -321,9 +372,9 @@ export function App() {
             </nav>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             {userEmail && (
-              <span className="hidden text-xs text-zinc-500 lg:inline">{userEmail}</span>
+              <span className="hidden text-xs text-zinc-400 lg:inline">{userEmail}</span>
             )}
             <button
               type="button"
@@ -331,23 +382,43 @@ export function App() {
                 setEditingGasto(null);
                 setQuickAddOpen(true);
               }}
-              className="neon-glow hidden items-center gap-2 rounded-xl bg-purple-600 px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-purple-500 md:inline-flex"
+              className="btn-primary hidden items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition md:inline-flex"
             >
               <Plus className="h-4 w-4" />
               Nuevo gasto
-              <kbd className="rounded bg-purple-900/70 px-1.5 py-0.5 text-[10px] font-semibold text-purple-200">
-                N
-              </kbd>
+              <kbd className="kbd-accent rounded px-1.5 py-0.5 text-[10px] font-semibold">N</kbd>
             </button>
           </div>
         </div>
+
+        {/* Barra sutil de carga al cambiar período */}
+        {loadingDashboard && (
+          <div className="h-0.5 w-full overflow-hidden bg-zinc-900" role="status" aria-label="Cargando período">
+            <div className="bg-accent-solid h-full w-1/2 animate-pulse" />
+          </div>
+        )}
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto max-w-6xl px-4 py-5">
+      <main
+        className={`mx-auto max-w-6xl px-4 py-5 transition-opacity ${
+          loadingDashboard ? 'opacity-70' : 'opacity-100'
+        }`}
+      >
         {error && (
-          <div className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm text-red-400">
-            {error}
+          <div
+            role="alert"
+            className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-red-500/35 bg-red-500/10 px-4 py-2.5 text-sm text-red-300"
+          >
+            <span>{error}</span>
+            <button
+              type="button"
+              onClick={() => setError(null)}
+              aria-label="Cerrar error"
+              className="inline-flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-lg text-red-300 hover:bg-red-500/15"
+            >
+              <X className="h-4 w-4" />
+            </button>
           </div>
         )}
 
@@ -365,6 +436,7 @@ export function App() {
               setQuickAddOpen(true);
             }}
             onRefresh={refreshCurrent}
+            onShowToast={showToast}
           />
         )}
 
@@ -379,6 +451,7 @@ export function App() {
               setQuickAddOpen(true);
             }}
             onRefresh={refreshCurrent}
+            onShowToast={showToast}
           />
         )}
 
@@ -396,6 +469,50 @@ export function App() {
         )}
       </main>
 
+      {/* Toast global con acción Deshacer (F5) */}
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed inset-x-4 bottom-20 z-50 mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl border border-zinc-700/90 bg-[var(--bg-surface-elevated)] px-4 py-3 text-sm text-zinc-100 shadow-2xl md:bottom-6"
+        >
+          <span className="min-w-0 truncate">{toast.message}</span>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {toast.onUndo && (
+              <button
+                type="button"
+                disabled={undoingToast}
+                onClick={async () => {
+                  if (!toast.onUndo) return;
+                  setUndoingToast(true);
+                  try {
+                    await toast.onUndo();
+                    dismissToast();
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : 'No se pudo deshacer');
+                    dismissToast();
+                  } finally {
+                    setUndoingToast(false);
+                  }
+                }}
+                className="btn-accent-soft inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold disabled:opacity-50"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                {undoingToast ? 'Revirtiendo...' : (toast.undoLabel ?? 'Deshacer')}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={dismissToast}
+              aria-label="Cerrar notificación"
+              className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Botón flotante + en móvil (oculto en Config para no tapar acciones de formularios) */}
       {tab !== 'config' && (
         <button
@@ -405,20 +522,23 @@ export function App() {
             setQuickAddOpen(true);
           }}
           aria-label="Nuevo gasto"
-          className="neon-glow fixed right-4 bottom-20 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-purple-600 text-white transition active:scale-95 md:hidden"
+          className="btn-primary fixed right-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-40 flex h-14 w-14 items-center justify-center rounded-full shadow-xl transition active:scale-95 md:hidden"
         >
           <Plus className="h-6 w-6" />
         </button>
       )}
 
       {/* Barra de navegación inferior fija en móvil */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-800/90 bg-[#09090b]/95 backdrop-blur-md md:hidden">
+      <nav
+        aria-label="Navegación móvil"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-800/90 bg-[var(--bg-canvas)]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
+      >
         <div className="grid grid-cols-3">
           <button
             type="button"
             onClick={() => setTab('dashboard')}
-            className={`flex flex-col items-center gap-1 py-2.5 text-xs font-medium ${
-              tab === 'dashboard' ? 'text-purple-400' : 'text-zinc-500'
+            className={`flex min-h-14 flex-col items-center justify-center gap-1 py-2 text-xs font-medium ${
+              tab === 'dashboard' ? 'text-accent' : 'text-zinc-400'
             }`}
           >
             <LayoutDashboard className="h-5 w-5" />
@@ -427,14 +547,14 @@ export function App() {
           <button
             type="button"
             onClick={() => setTab('pendientes')}
-            className={`relative flex flex-col items-center gap-1 py-2.5 text-xs font-medium ${
-              tab === 'pendientes' ? 'text-purple-400' : 'text-zinc-500'
+            className={`relative flex min-h-14 flex-col items-center justify-center gap-1 py-2 text-xs font-medium ${
+              tab === 'pendientes' ? 'text-accent' : 'text-zinc-400'
             }`}
           >
             <div className="relative">
               <Clock className="h-5 w-5" />
               {allPendientes.length > 0 && (
-                <span className="absolute -top-1 -right-2.5 rounded-full bg-purple-600 px-1.5 text-[10px] font-bold text-white">
+                <span className="bg-accent-solid absolute -top-1 -right-2.5 rounded-full px-1.5 text-[10px] font-bold text-white tabular-nums">
                   {allPendientes.length}
                 </span>
               )}
@@ -444,8 +564,8 @@ export function App() {
           <button
             type="button"
             onClick={() => setTab('config')}
-            className={`flex flex-col items-center gap-1 py-2.5 text-xs font-medium ${
-              tab === 'config' ? 'text-purple-400' : 'text-zinc-500'
+            className={`flex min-h-14 flex-col items-center justify-center gap-1 py-2 text-xs font-medium ${
+              tab === 'config' ? 'text-accent' : 'text-zinc-400'
             }`}
           >
             <Settings className="h-5 w-5" />
@@ -479,6 +599,7 @@ export function App() {
         onClose={() => setNewMonthOpen(false)}
         onCreated={(nuevoPeriodo) => {
           void loadPeriodos(nuevoPeriodo);
+          showToast({ message: `Período ${nuevoPeriodo} creado correctamente` });
         }}
       />
     </div>

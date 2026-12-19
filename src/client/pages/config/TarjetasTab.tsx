@@ -31,11 +31,15 @@ export function TarjetasTab({
   const [editing, setEditing] = useState<TarjetaInput | null>(null);
   const [eNombre, setENombre] = useState('');
   const [eEsTercero, setEEsTercero] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
 
   async function createTarjeta(e: React.FormEvent) {
     e.preventDefault();
     onError(null);
-    if (!nombre.trim()) return;
+    if (!nombre.trim()) {
+      onError('Ingresá un nombre para la tarjeta');
+      return;
+    }
     try {
       const res = await client.api.config.tarjetas.$post({
         json: { nombre: nombre.trim(), esTercero },
@@ -53,8 +57,12 @@ export function TarjetasTab({
 
   async function updateTarjeta(e: React.FormEvent) {
     e.preventDefault();
-    if (!editing || !eNombre.trim()) return;
-    onError(null);
+    if (!editing) return;
+    setEditError(null);
+    if (!eNombre.trim()) {
+      setEditError('Ingresá un nombre para la tarjeta');
+      return;
+    }
     try {
       const res = await client.api.config.tarjetas[':id'].$patch({
         param: { id: String(editing.id) },
@@ -62,11 +70,12 @@ export function TarjetasTab({
       });
       await readJsonOrThrow(res);
       setEditing(null);
+      setEditError(null);
       await onReload();
       onRefreshDashboard();
       onNotice('Tarjeta actualizada');
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'Error guardando tarjeta');
+      setEditError(err instanceof Error ? err.message : 'Error guardando tarjeta');
     }
   }
 
@@ -89,7 +98,7 @@ export function TarjetasTab({
     <div className="space-y-4">
       <form
         onSubmit={createTarjeta}
-        className="rounded-2xl border border-zinc-800/80 bg-[#0d0d12] p-4"
+        className="app-surface rounded-2xl border p-4"
       >
         <h2 className="text-sm font-semibold text-zinc-100">Nueva tarjeta</h2>
         <div className="mt-3 flex flex-wrap items-end gap-3">
@@ -103,7 +112,7 @@ export function TarjetasTab({
               placeholder="Ej. Visa Nacho, Amex Nacho, Visa Ary"
               value={nombre}
               onChange={(e) => setNombre(e.target.value)}
-              className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+              className="app-canvas w-full rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-[var(--accent-border)]"
             />
           </div>
           <label
@@ -115,13 +124,13 @@ export function TarjetasTab({
               type="checkbox"
               checked={esTercero}
               onChange={(e) => setEsTercero(e.target.checked)}
-              className="h-4 w-4 accent-purple-500"
+              className="h-4 w-4 accent-[var(--accent)]"
             />
             Es tarjeta de tercero
           </label>
           <button
             type="submit"
-            className="neon-glow inline-flex items-center gap-1.5 rounded-xl bg-purple-600 px-4 py-2 text-sm font-semibold text-white hover:bg-purple-500"
+            className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold transition"
           >
             <Plus className="h-4 w-4" />
             Agregar
@@ -129,27 +138,27 @@ export function TarjetasTab({
         </div>
       </form>
 
-      <div className="space-y-2">
+      <div className="app-surface divide-y divide-zinc-800/70 rounded-2xl border">
         {tarjetas.length === 0 ? (
-          <p className="rounded-2xl border border-zinc-800/80 bg-[#0d0d12] p-6 text-center text-xs text-zinc-500">
+          <p className="p-6 text-center text-xs text-zinc-400">
             Todavía no cargaste tarjetas.
           </p>
         ) : (
           tarjetas.map((t) => (
             <div
               key={t.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-zinc-800/80 bg-[#0d0d12] px-4 py-3"
+              className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"
             >
               <div className="flex items-center gap-2.5">
                 <span
                   className={`text-sm font-semibold ${
-                    t.activa ? 'text-zinc-100' : 'text-zinc-500 line-through'
+                    t.activa ? 'text-zinc-100' : 'text-zinc-400 line-through'
                   }`}
                 >
                   {t.nombre}
                 </span>
                 {t.esTercero && (
-                  <span className="rounded-full bg-purple-500/15 px-2 py-0.5 text-[11px] text-purple-300">
+                  <span className="badge-accent rounded-full px-2 py-0.5 text-[11px] font-medium">
                     Tercero
                   </span>
                 )}
@@ -159,22 +168,23 @@ export function TarjetasTab({
                   </span>
                 )}
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => void toggleActiva(t)}
-                  className="rounded-lg border border-zinc-800 px-2.5 py-1 text-xs text-zinc-300 hover:bg-zinc-900"
+                  className="min-h-11 rounded-lg border border-zinc-800 px-3 py-1 text-xs text-zinc-300 hover:bg-zinc-900 sm:min-h-8 sm:px-2.5"
                 >
                   {t.activa ? 'Desactivar' : 'Activar'}
                 </button>
                 <button
                   type="button"
                   onClick={() => {
+                    setEditError(null);
                     setEditing(t);
                     setENombre(t.nombre);
                     setEEsTercero(t.esTercero);
                   }}
-                  className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 sm:min-h-8 sm:min-w-8"
                   title="Editar"
                   aria-label={`Editar ${t.nombre}`}
                 >
@@ -201,7 +211,7 @@ export function TarjetasTab({
                       },
                     })
                   }
-                  className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-red-400"
+                  className="ml-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-zinc-400 hover:bg-red-500/15 hover:text-red-400 sm:min-h-8 sm:min-w-8"
                   title="Eliminar"
                   aria-label={`Eliminar ${t.nombre}`}
                 >
@@ -213,7 +223,15 @@ export function TarjetasTab({
         )}
       </div>
 
-      <EditModal open={Boolean(editing)} title="Editar tarjeta" onClose={() => setEditing(null)}>
+      <EditModal
+        open={Boolean(editing)}
+        title="Editar tarjeta"
+        error={editError}
+        onClose={() => {
+          setEditError(null);
+          setEditing(null);
+        }}
+      >
         <form onSubmit={updateTarjeta} className="space-y-4">
           <div>
             <label htmlFor="tarj-edit-nombre" className="mb-1 block text-xs text-zinc-400">
@@ -225,7 +243,7 @@ export function TarjetasTab({
               autoFocus
               value={eNombre}
               onChange={(e) => setENombre(e.target.value)}
-              className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+              className="app-canvas w-full rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-100 focus:border-[var(--accent-border)]"
             />
           </div>
           <label
@@ -237,21 +255,24 @@ export function TarjetasTab({
               type="checkbox"
               checked={eEsTercero}
               onChange={(e) => setEEsTercero(e.target.checked)}
-              className="h-4 w-4 accent-purple-500"
+              className="h-4 w-4 accent-[var(--accent)]"
             />
             Es tarjeta de tercero
           </label>
           <div className="flex justify-end gap-2">
             <button
               type="button"
-              onClick={() => setEditing(null)}
+              onClick={() => {
+                setEditError(null);
+                setEditing(null);
+              }}
               className="rounded-xl border border-zinc-800 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-900"
             >
               Cancelar
             </button>
             <button
               type="submit"
-              className="neon-glow rounded-xl bg-purple-600 px-4 py-2 text-sm font-semibold text-white hover:bg-purple-500"
+              className="btn-primary rounded-xl px-4 py-2 text-sm font-semibold transition"
             >
               Guardar cambios
             </button>

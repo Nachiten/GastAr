@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, CheckCheck, CreditCard, Pencil, Search, Trash2, X } from 'lucide-react';
 import type { GastoInput, TarjetaInput } from '../../domain/presupuesto';
+import type { ToastOptions } from '../App';
 import { client, readJsonOrThrow } from '../api';
 import {
   centavosAInput,
@@ -21,6 +22,7 @@ interface PendientesProps {
   formasPago: Array<{ id: number; nombre: string }>;
   onEditGasto: (gasto: GastoInput) => void;
   onRefresh: () => void;
+  onShowToast?: (opts: ToastOptions) => void;
 }
 
 export function Pendientes({
@@ -30,13 +32,14 @@ export function Pendientes({
   formasPago,
   onEditGasto,
   onRefresh,
+  onShowToast,
 }: PendientesProps) {
   const [payingId, setPayingId] = useState<number | null>(null);
   const [payMonto, setPayMonto] = useState('');
   const [payFormaPago, setPayFormaPago] = useState('MP');
   const [submittingId, setSubmittingId] = useState<number | null>(null);
 
-  // Pago en lote de tarjetas pendientes
+  // Pago en lote de tarjetas pendientes (con confirmación + preview explícito, F1)
   const [batchTarjetaId, setBatchTarjetaId] = useState<string>('all');
   const [batchFormaPago, setBatchFormaPago] = useState(
     () =>
@@ -44,6 +47,7 @@ export function Pendientes({
       formasPago[0]?.nombre ??
       'Santander',
   );
+  const [batchConfirmOpen, setBatchConfirmOpen] = useState(false);
   const [batchLoading, setBatchLoading] = useState(false);
   const [filtro, setFiltro] = useState('');
 
@@ -54,6 +58,7 @@ export function Pendientes({
 
   useEffect(() => {
     setBatchTarjetaId('all');
+    setBatchConfirmOpen(false);
     setPayingId(null);
     setFiltro('');
     setError(null);
@@ -76,6 +81,24 @@ export function Pendientes({
     () => pendientes.filter((g) => g.tipo === 'tarjeta' || g.tipo === 'tarjeta_usd'),
     [pendientes],
   );
+
+  const batchPreview = useMemo(() => {
+    const items =
+      batchTarjetaId === 'all'
+        ? tarjetasPendientes
+        : tarjetasPendientes.filter((g) => String(g.tarjetaId) === batchTarjetaId);
+    const totalArsCentavos = items
+      .filter((g) => g.tipo === 'tarjeta')
+      .reduce((acc, g) => acc + g.precioCentavos, 0);
+    const totalUsdCentavos = items
+      .filter((g) => g.tipo === 'tarjeta_usd')
+      .reduce((acc, g) => acc + g.precioCentavos, 0);
+    const tarjetaLabel =
+      batchTarjetaId === 'all'
+        ? 'Todas las tarjetas'
+        : (tarjetasMap.get(Number(batchTarjetaId))?.nombre ?? 'Tarjeta seleccionada');
+    return { items, totalArsCentavos, totalUsdCentavos, tarjetaLabel };
+  }, [tarjetasPendientes, batchTarjetaId, tarjetasMap]);
 
   const totalPendienteArs = useMemo(
     () =>
@@ -104,6 +127,17 @@ export function Pendientes({
       await readJsonOrThrow(res);
       setPayingId(null);
       onRefresh();
+      onShowToast?.({
+        message: `"${gasto.descripcion}" marcado como pagado`,
+        onUndo: async () => {
+          const revert = await client.api.gastos[':id'].$patch({
+            param: { id: String(gasto.id) },
+            json: { estado: 'pendiente' },
+          });
+          await readJsonOrThrow(revert);
+          onRefresh();
+        },
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo marcar como pagado');
     } finally {
@@ -121,6 +155,17 @@ export function Pendientes({
       });
       await readJsonOrThrow(res);
       onRefresh();
+      onShowToast?.({
+        message: `"${gasto.descripcion}" marcado como pagado`,
+        onUndo: async () => {
+          const revert = await client.api.gastos[':id'].$patch({
+            param: { id: String(gasto.id) },
+            json: { estado: 'pendiente' },
+          });
+          await readJsonOrThrow(revert);
+          onRefresh();
+        },
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo marcar como pagado');
     } finally {
@@ -132,6 +177,8 @@ export function Pendientes({
     setError(null);
     setBatchLoading(true);
     try {
+      const count = batchPreview.items.length;
+      const label = batchPreview.tarjetaLabel;
       const res = await client.api.gastos['pagar-tarjetas-lote'].$post({
         json: {
           periodo,
@@ -140,10 +187,15 @@ export function Pendientes({
         },
       });
       await readJsonOrThrow(res);
+      setBatchConfirmOpen(false);
       setBatchTarjetaId('all');
       onRefresh();
+      onShowToast?.({
+        message: `${count} consumo(s) de ${label} marcados como pagados`,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudieron pagar las tarjetas');
+      setBatchConfirmOpen(false);
     } finally {
       setBatchLoading(false);
     }
@@ -154,33 +206,35 @@ export function Pendientes({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-baseline gap-2">
-            <h1 className="text-lg font-bold text-zinc-100">Pendientes ({pendientes.length})</h1>
+            <h1 className="text-lg font-bold text-zinc-100">
+              Pendientes (<span className="tabular-nums">{pendientes.length}</span>)
+            </h1>
             <span className="text-xs font-medium text-zinc-400">
               {formatPeriodoLabel(periodo)}
             </span>
           </div>
           <p className="text-xs text-zinc-400">
             Total reservado en ARS:{' '}
-            <strong className="text-purple-300">{formatArs(totalPendienteArs)}</strong>
+            <strong className="text-accent tabular-nums">{formatArs(totalPendienteArs)}</strong>
           </p>
         </div>
 
         {/* Acción de lote para tarjetas pendientes */}
         {tarjetasPendientes.length > 0 && (
-          <div className="flex flex-wrap items-end gap-2.5 rounded-2xl border border-purple-500/30 bg-purple-500/5 p-3">
+          <div className="border-accent bg-accent-soft flex flex-wrap items-end gap-2.5 rounded-2xl border p-3">
             <div>
               <label
                 htmlFor="pend-batch-tarjeta"
-                className="mb-1 flex items-center gap-1 text-[11px] text-zinc-400"
+                className="mb-1 flex items-center gap-1 text-xs text-zinc-300"
               >
-                <CreditCard className="h-3 w-3 text-purple-400" />
+                <CreditCard className="text-accent h-3.5 w-3.5" />
                 Tarjeta
               </label>
               <select
                 id="pend-batch-tarjeta"
                 value={batchTarjetaId}
                 onChange={(e) => setBatchTarjetaId(e.target.value)}
-                className="rounded-lg border border-zinc-800 bg-[#09090b] px-2.5 py-1.5 text-xs text-zinc-100 focus:border-purple-500 focus:outline-none"
+                className="app-canvas min-h-10 rounded-lg border border-zinc-800 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-[var(--accent-border)]"
               >
                 <option value="all">Todas las tarjetas ({tarjetasPendientes.length})</option>
                 {tarjetas
@@ -193,14 +247,14 @@ export function Pendientes({
               </select>
             </div>
             <div>
-              <label htmlFor="pend-batch-forma-pago" className="mb-1 block text-[11px] text-zinc-400">
+              <label htmlFor="pend-batch-forma-pago" className="mb-1 block text-xs text-zinc-300">
                 Forma de pago
               </label>
               <select
                 id="pend-batch-forma-pago"
                 value={batchFormaPago}
                 onChange={(e) => setBatchFormaPago(e.target.value)}
-                className="w-32 rounded-lg border border-zinc-800 bg-[#09090b] px-2.5 py-1.5 text-xs text-zinc-100 focus:border-purple-500 focus:outline-none"
+                className="app-canvas min-h-10 w-32 rounded-lg border border-zinc-800 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-[var(--accent-border)]"
               >
                 {formasPago.map((fp) => (
                   <option key={fp.id} value={fp.nombre}>
@@ -214,11 +268,11 @@ export function Pendientes({
             </div>
             <button
               type="button"
-              disabled={batchLoading}
-              onClick={handleBatchPayTarjetas}
-              className="neon-glow inline-flex items-center gap-1.5 rounded-lg bg-purple-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-purple-500 disabled:opacity-50"
+              disabled={batchLoading || batchPreview.items.length === 0}
+              onClick={() => setBatchConfirmOpen(true)}
+              className="btn-primary inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition disabled:opacity-50"
             >
-              <CheckCheck className="h-3.5 w-3.5" />
+              <CheckCheck className="h-4 w-4" />
               {batchLoading ? 'Marcando...' : 'Pagar tarjetas'}
             </button>
           </div>
@@ -226,22 +280,33 @@ export function Pendientes({
       </div>
 
       {error && (
-        <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2 text-xs text-red-400">
-          {error}
-        </p>
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-2 rounded-xl border border-red-500/35 bg-red-500/10 px-3.5 py-2 text-xs text-red-300"
+        >
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => setError(null)}
+            aria-label="Cerrar error"
+            className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-lg text-red-300 hover:bg-red-500/15"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
       )}
 
       {pendientes.length === 0 ? (
-        <div className="rounded-2xl border border-zinc-800/80 bg-[#0d0d12] p-10 text-center">
-          <p className="text-sm font-medium text-zinc-300">No tenés gastos pendientes este mes.</p>
-          <p className="mt-1 text-xs text-zinc-500">
+        <div className="app-surface rounded-2xl border p-10 text-center">
+          <p className="text-sm font-medium text-zinc-200">No tenés gastos pendientes este mes.</p>
+          <p className="mt-1 text-xs text-zinc-400">
             Todo lo cargado ya está ejecutado en tu saldo teórico.
           </p>
         </div>
       ) : (
         <div className="space-y-3">
           <div className="relative w-full sm:w-72">
-            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-zinc-500" />
+            <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-zinc-400" />
             <input
               id="pendientes-filtro"
               type="text"
@@ -249,14 +314,14 @@ export function Pendientes({
               placeholder="Buscar pendientes..."
               value={filtro}
               onChange={(e) => setFiltro(e.target.value)}
-              className="w-full rounded-xl border border-zinc-800 bg-[#0d0d12] py-2 pl-9 pr-8 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-purple-500 focus:outline-none"
+              className="app-surface w-full rounded-xl border py-2.5 pl-9 pr-9 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-[var(--accent-border)]"
             />
             {filtro && (
               <button
                 type="button"
                 aria-label="Limpiar filtro"
                 onClick={() => setFiltro('')}
-                className="absolute right-2 top-2 rounded-lg p-0.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
+                className="absolute right-1.5 top-1.5 inline-flex min-h-8 min-w-8 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -264,23 +329,20 @@ export function Pendientes({
           </div>
 
           {pendientesFiltrados.length === 0 ? (
-            <div className="rounded-2xl border border-zinc-800/80 bg-[#0d0d12] p-8 text-center">
+            <div className="app-surface rounded-2xl border p-8 text-center">
               <p className="text-sm text-zinc-400">
                 No hay pendientes que coincidan con &ldquo;{filtro}&rdquo;.
               </p>
             </div>
           ) : (
-            <div className="space-y-2.5">
+            <div className="app-surface divide-y divide-zinc-800/70 rounded-2xl border">
               {pendientesFiltrados.map((g) => {
                 const isPaying = payingId === g.id;
                 const esUsd = g.tipo === 'tarjeta_usd';
                 const tarjetaNombre = g.tarjetaId ? tarjetasMap.get(g.tarjetaId)?.nombre : null;
 
                 return (
-                  <div
-                    key={g.id}
-                    className="rounded-2xl border border-zinc-800/80 bg-[#0d0d12] p-3.5 transition hover:border-zinc-700"
-                  >
+                  <div key={g.id} className="p-3.5 transition hover:bg-zinc-900/40">
                     <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
@@ -292,23 +354,37 @@ export function Pendientes({
                           </span>
                           {g.esEstimado && (
                             <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-300">
-                              estimado
+                              Estimado
                             </span>
                           )}
                           {tarjetaNombre && (
-                            <span className="rounded-full bg-purple-500/15 px-2 py-0.5 text-[11px] text-purple-300">
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                                esUsd
+                                  ? 'bg-sky-500/15 text-sky-300'
+                                  : 'bg-zinc-800/90 text-zinc-200'
+                              }`}
+                            >
                               {tarjetaNombre}
                             </span>
                           )}
                         </div>
-                        <p className="mt-0.5 text-xs text-zinc-500">
+                        <p className="mt-0.5 text-xs text-zinc-400">
                           {formatFechaCorta(g.dia)} · {g.formaPago}
                           {g.categoria ? ` · ${g.categoria}` : ''}
                         </p>
                       </div>
 
-                      <div className="flex items-center justify-between gap-2 sm:justify-end">
-                        <span className="shrink-0 whitespace-nowrap text-base font-bold text-zinc-100">
+                      <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
+                        <span
+                          className={`shrink-0 whitespace-nowrap text-base font-bold tabular-nums ${
+                            esUsd
+                              ? 'text-sky-300'
+                              : g.precioCentavos < 0
+                                ? 'text-emerald-400'
+                                : 'text-zinc-100'
+                          }`}
+                        >
                           {esUsd ? formatUsd(g.precioCentavos) : formatArs(g.precioCentavos)}
                         </span>
 
@@ -322,7 +398,7 @@ export function Pendientes({
                                 setPayMonto(centavosAInput(g.precioCentavos));
                                 setPayFormaPago(g.formaPago);
                               }}
-                              className="inline-flex items-center gap-1 rounded-xl bg-purple-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-purple-500"
+                              className="btn-primary inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold sm:min-h-9"
                             >
                               <Check className="h-3.5 w-3.5" />
                               Pagar y ajustar
@@ -333,7 +409,7 @@ export function Pendientes({
                                 type="button"
                                 disabled={submittingId === g.id}
                                 onClick={() => quickOneTapPay(g)}
-                                className="inline-flex items-center gap-1 rounded-xl bg-purple-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-purple-500 disabled:opacity-50"
+                                className="btn-primary inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold disabled:opacity-50 sm:min-h-9"
                               >
                                 <Check className="h-3.5 w-3.5" />
                                 Pagado
@@ -345,7 +421,7 @@ export function Pendientes({
                                   setPayMonto(centavosAInput(g.precioCentavos));
                                   setPayFormaPago(g.formaPago);
                                 }}
-                                className="rounded-xl border border-zinc-800 px-2.5 py-1.5 text-xs text-zinc-300 hover:bg-zinc-900"
+                                className="min-h-11 rounded-xl border border-zinc-700/80 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800/80 sm:min-h-9"
                               >
                                 Ajustar
                               </button>
@@ -355,7 +431,7 @@ export function Pendientes({
                           <button
                             type="button"
                             onClick={() => onEditGasto(g)}
-                            className="rounded-xl p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 sm:min-h-9 sm:min-w-9"
                             title="Editar"
                             aria-label={`Editar ${g.descripcion}`}
                           >
@@ -364,7 +440,7 @@ export function Pendientes({
                           <button
                             type="button"
                             onClick={() => setToDelete(g)}
-                            className="rounded-xl p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-red-400"
+                            className="ml-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-zinc-400 hover:bg-red-500/15 hover:text-red-400 sm:min-h-9 sm:min-w-9"
                             title="Eliminar"
                             aria-label={`Eliminar ${g.descripcion}`}
                           >
@@ -386,7 +462,7 @@ export function Pendientes({
                         <div>
                           <label
                             htmlFor={`pend-pay-monto-${g.id}`}
-                            className="mb-1 block text-[11px] text-zinc-400"
+                            className="mb-1 block text-xs text-zinc-300"
                           >
                             Monto real ({esUsd ? 'USD' : 'ARS'})
                           </label>
@@ -398,13 +474,13 @@ export function Pendientes({
                             value={payMonto}
                             onChange={(e) => setPayMonto(formatMontoInput(e.target.value))}
                             placeholder="0"
-                            className="w-36 rounded-xl border border-purple-500/60 bg-[#09090b] px-3 py-1.5 text-sm text-zinc-100 focus:outline-none"
+                            className="app-canvas border-accent min-h-10 w-36 rounded-xl border px-3 py-1.5 text-sm text-zinc-100"
                           />
                         </div>
                         <div>
                           <label
                             htmlFor={`pend-pay-forma-${g.id}`}
-                            className="mb-1 block text-[11px] text-zinc-400"
+                            className="mb-1 block text-xs text-zinc-300"
                           >
                             Forma de pago
                           </label>
@@ -412,7 +488,7 @@ export function Pendientes({
                             id={`pend-pay-forma-${g.id}`}
                             value={payFormaPago}
                             onChange={(e) => setPayFormaPago(e.target.value)}
-                            className="w-36 rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-1.5 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+                            className="app-canvas min-h-10 w-36 rounded-xl border border-zinc-800 px-3 py-1.5 text-sm text-zinc-100 focus:border-[var(--accent-border)]"
                           >
                             {formasPago.map((fp) => (
                               <option key={fp.id} value={fp.nombre}>
@@ -427,14 +503,14 @@ export function Pendientes({
                         <button
                           type="submit"
                           disabled={submittingId === g.id}
-                          className="rounded-xl bg-purple-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-purple-500 disabled:opacity-50"
+                          className="btn-primary min-h-10 rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-50"
                         >
                           Confirmar pago
                         </button>
                         <button
                           type="button"
                           onClick={() => setPayingId(null)}
-                          className="rounded-xl px-2.5 py-1.5 text-xs text-zinc-400 hover:text-zinc-200"
+                          className="min-h-10 rounded-xl px-3 py-2 text-xs text-zinc-400 hover:text-zinc-200"
                         >
                           Cancelar
                         </button>
@@ -448,10 +524,54 @@ export function Pendientes({
         </div>
       )}
 
+      {/* Confirmación con preview para Pago de Tarjetas en lote (F1) */}
+      <ConfirmDialog
+        open={batchConfirmOpen}
+        variant="primary"
+        title="Confirmar pago de tarjetas"
+        description={`Se marcarán como ejecutados ${batchPreview.items.length} consumo(s) pendientes de ${batchPreview.tarjetaLabel} usando ${batchFormaPago}.`}
+        confirmLabel={`Pagar (${batchPreview.items.length})`}
+        loading={batchLoading}
+        onCancel={() => setBatchConfirmOpen(false)}
+        onConfirm={() => void handleBatchPayTarjetas()}
+        details={
+          <div className="app-canvas space-y-2 rounded-xl border border-zinc-800 p-3 text-xs">
+            <div className="flex items-center justify-between text-zinc-300">
+              <span>Tarjeta</span>
+              <strong className="text-zinc-100">{batchPreview.tarjetaLabel}</strong>
+            </div>
+            <div className="flex items-center justify-between text-zinc-300">
+              <span>Forma de pago</span>
+              <strong className="text-zinc-100">{batchFormaPago}</strong>
+            </div>
+            <div className="flex items-center justify-between text-zinc-300">
+              <span>Consumos a liquidar</span>
+              <strong className="text-zinc-100 tabular-nums">{batchPreview.items.length}</strong>
+            </div>
+            {batchPreview.totalArsCentavos !== 0 && (
+              <div className="flex items-center justify-between border-t border-zinc-800 pt-2 text-zinc-200">
+                <span>Total ARS</span>
+                <strong className="text-sm text-zinc-50 tabular-nums">
+                  {formatArs(batchPreview.totalArsCentavos)}
+                </strong>
+              </div>
+            )}
+            {batchPreview.totalUsdCentavos !== 0 && (
+              <div className="flex items-center justify-between text-sky-300">
+                <span>Total USD (informativo)</span>
+                <strong className="text-sm tabular-nums">
+                  {formatUsd(batchPreview.totalUsdCentavos)}
+                </strong>
+              </div>
+            )}
+          </div>
+        }
+      />
+
       <ConfirmDialog
         open={Boolean(toDelete)}
         title="Eliminar pendiente"
-        description={`¿Seguro que querés eliminar "${toDelete?.descripcion ?? ''}"? No afectará la plantilla maestra.`}
+        description={`¿Seguro que querés eliminar "${toDelete?.descripcion ?? ''}"? No afectará las reglas de Fijos y Servicios.`}
         loading={deleting}
         onCancel={() => setToDelete(null)}
         onConfirm={async () => {

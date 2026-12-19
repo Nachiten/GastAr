@@ -11,6 +11,7 @@ import {
 } from '../format';
 
 import type { TemplateRow } from '../pages/config/TemplatesTab';
+import { useModalA11y } from './useModalA11y';
 
 interface QuickAddModalProps {
   open: boolean;
@@ -117,14 +118,12 @@ export function QuickAddModal({
     requestAnimationFrame(() => montoRef.current?.focus());
   }, [open, editingGasto, hoy, periodo]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !saving) onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, saving, onClose]);
+  const { titleId, containerRef } = useModalA11y({
+    open,
+    onClose,
+    disabled: saving,
+    initialFocusRef: montoRef,
+  });
 
   if (!open) return null;
 
@@ -228,18 +227,22 @@ export function QuickAddModal({
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 backdrop-blur-xs sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
+      aria-labelledby={titleId}
       onClick={(e) => {
         if (e.target === e.currentTarget && !saving) onClose();
       }}
     >
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-zinc-800 bg-[#0d0d12] p-5 shadow-2xl sm:rounded-2xl">
+      <div
+        ref={containerRef}
+        className="app-surface max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border p-5 shadow-2xl sm:rounded-2xl"
+      >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <h2 className="text-base font-semibold text-zinc-100">
+            <h2 id={titleId} className="text-base font-semibold text-zinc-100">
               {editingGasto ? 'Editar movimiento' : 'Carga rápida'}
             </h2>
             {editingGasto && (
-              <span className="rounded-full bg-purple-500/15 px-2 py-0.5 text-[11px] font-semibold text-purple-300">
+              <span className="badge-accent rounded-full px-2 py-0.5 text-[11px] font-semibold">
                 Editando
               </span>
             )}
@@ -247,7 +250,7 @@ export function QuickAddModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 sm:min-h-9 sm:min-w-9"
             aria-label="Cerrar"
           >
             <X className="h-4 w-4" />
@@ -261,7 +264,7 @@ export function QuickAddModal({
                 key={t.id}
                 type="button"
                 onClick={() => applyTemplate(t)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-purple-500/30 bg-purple-500/10 px-3 py-1 text-xs font-medium text-purple-300 transition hover:border-purple-400 hover:bg-purple-500/20"
+                className="btn-accent-soft inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition"
               >
                 <Sparkles className="h-3 w-3" />
                 {t.label}
@@ -277,7 +280,11 @@ export function QuickAddModal({
               Monto ({tipo === 'tarjeta_usd' ? 'USD' : 'ARS'} — negativo para rendimientos/reintegros)
             </label>
             <div className="relative flex items-center">
-              <span className="pointer-events-none absolute left-3.5 text-lg font-semibold text-purple-400">
+              <span
+                className={`pointer-events-none absolute left-3.5 text-lg font-semibold ${
+                  tipo === 'tarjeta_usd' ? 'text-sky-300' : 'text-accent'
+                }`}
+              >
                 {tipo === 'tarjeta_usd' ? 'U$S' : '$'}
               </span>
               <input
@@ -291,7 +298,7 @@ export function QuickAddModal({
                   if (error) setError(null);
                   setMonto(formatMontoInput(e.target.value));
                 }}
-                className="w-full rounded-xl border border-zinc-800 bg-[#09090b] py-3 pl-13 pr-4 text-2xl font-bold tracking-tight text-zinc-100 placeholder:text-zinc-600 focus:border-purple-500 focus:outline-none"
+                className="app-canvas w-full rounded-xl border border-zinc-800 py-3 pl-13 pr-4 text-2xl font-bold tracking-tight text-zinc-100 tabular-nums placeholder:text-zinc-500 focus:border-[var(--accent-border)]"
               />
             </div>
           </div>
@@ -307,7 +314,7 @@ export function QuickAddModal({
                 placeholder="Ej. Café, Súper, Psico..."
                 value={descripcion}
                 onChange={(e) => handleDescripcionChange(e.target.value)}
-                className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-purple-500 focus:outline-none"
+                className="app-canvas w-full rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-[var(--accent-border)]"
               />
             </div>
             <div>
@@ -321,7 +328,7 @@ export function QuickAddModal({
                   setCategoria(e.target.value);
                   setCategoriaEditadaManual(true);
                 }}
-                className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+                className="app-canvas w-full rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-100 focus:border-[var(--accent-border)]"
               >
                 <option value="">Sin categoría</option>
                 {categoriasOpciones.map((cat) => (
@@ -355,7 +362,7 @@ export function QuickAddModal({
                     setTarjetaId(String(tarjetasActivas[0].id));
                   }
                 }}
-                className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+                className="app-canvas w-full rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-100 focus:border-[var(--accent-border)]"
               >
                 {TIPOS_OPCIONES.map(([value, label]) => (
                   <option key={value} value={value}>
@@ -373,7 +380,7 @@ export function QuickAddModal({
                 id="qa-forma-pago"
                 value={formaPago}
                 onChange={(e) => setFormaPago(e.target.value)}
-                className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+                className="app-canvas w-full rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-100 focus:border-[var(--accent-border)]"
               >
                 {formasPagoOpciones.map((fp) => (
                   <option key={fp} value={fp}>
@@ -394,7 +401,7 @@ export function QuickAddModal({
                 id="qa-estado"
                 value={estado}
                 onChange={(e) => setEstado(e.target.value as EstadoGasto)}
-                className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+                className="app-canvas w-full rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-100 focus:border-[var(--accent-border)]"
               >
                 <option value="ejecutado">Ejecutado</option>
                 <option value="pendiente">Pendiente</option>
@@ -411,27 +418,27 @@ export function QuickAddModal({
               type="date"
               value={dia}
               onChange={(e) => setDia(e.target.value)}
-              className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+              className="app-canvas w-full rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-100 focus:border-[var(--accent-border)]"
             />
           </div>
 
           {/* Campos exclusivos de tarjeta / tarjeta_usd */}
           {esTarjeta && (
-            <div className="rounded-xl border border-purple-500/25 bg-purple-500/5 p-3">
-              <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-purple-300">
+            <div className="border-accent bg-accent-soft rounded-xl border p-3">
+              <div className="text-accent mb-2 flex items-center gap-1.5 text-xs font-medium">
                 <CreditCard className="h-3.5 w-3.5" />
                 Datos de tarjeta
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div className="sm:col-span-1">
-                  <label htmlFor="qa-tarjeta" className="mb-1 block text-xs text-zinc-400">
+                  <label htmlFor="qa-tarjeta" className="mb-1 block text-xs text-zinc-300">
                     Tarjeta
                   </label>
                   <select
                     id="qa-tarjeta"
                     value={tarjetaId}
                     onChange={(e) => setTarjetaId(e.target.value)}
-                    className="w-full rounded-lg border border-zinc-800 bg-[#09090b] px-2.5 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+                    className="app-canvas w-full rounded-lg border border-zinc-800 px-2.5 py-2 text-sm text-zinc-100 focus:border-[var(--accent-border)]"
                   >
                     <option value="">Seleccionar...</option>
                     {tarjetasActivas.map((t) => (
@@ -443,7 +450,7 @@ export function QuickAddModal({
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="qa-cuota-actual" className="mb-1 block text-xs text-zinc-400">
+                  <label htmlFor="qa-cuota-actual" className="mb-1 block text-xs text-zinc-300">
                     Cuota actual
                   </label>
                   <input
@@ -453,11 +460,11 @@ export function QuickAddModal({
                     placeholder="Opcional"
                     value={cuotaActual}
                     onChange={(e) => setCuotaActual(e.target.value)}
-                    className="w-full rounded-lg border border-zinc-800 bg-[#09090b] px-2.5 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-purple-500 focus:outline-none"
+                    className="app-canvas w-full rounded-lg border border-zinc-800 px-2.5 py-2 text-sm text-zinc-100 tabular-nums placeholder:text-zinc-500 focus:border-[var(--accent-border)]"
                   />
                 </div>
                 <div>
-                  <label htmlFor="qa-cuota-total" className="mb-1 block text-xs text-zinc-400">
+                  <label htmlFor="qa-cuota-total" className="mb-1 block text-xs text-zinc-300">
                     Cuota total
                   </label>
                   <input
@@ -467,7 +474,7 @@ export function QuickAddModal({
                     placeholder="Opcional"
                     value={cuotaTotal}
                     onChange={(e) => setCuotaTotal(e.target.value)}
-                    className="w-full rounded-lg border border-zinc-800 bg-[#09090b] px-2.5 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-purple-500 focus:outline-none"
+                    className="app-canvas w-full rounded-lg border border-zinc-800 px-2.5 py-2 text-sm text-zinc-100 tabular-nums placeholder:text-zinc-500 focus:border-[var(--accent-border)]"
                   />
                 </div>
               </div>
@@ -475,13 +482,20 @@ export function QuickAddModal({
           )}
 
           {savedNotice && !error && (
-            <p className="rounded-xl border border-purple-500/30 bg-purple-500/10 px-3 py-2 text-xs text-purple-300">
+            <p
+              role="status"
+              aria-live="polite"
+              className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300"
+            >
               {savedNotice}
             </p>
           )}
 
           {error && (
-            <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-400">
+            <p
+              role="alert"
+              className="rounded-xl border border-red-500/35 bg-red-500/10 px-3 py-2 text-xs text-red-300"
+            >
               {error}
             </p>
           )}
@@ -494,7 +508,7 @@ export function QuickAddModal({
                   type="checkbox"
                   checked={cargarOtro}
                   onChange={(e) => setCargarOtro(e.target.checked)}
-                  className="h-4 w-4 accent-purple-500"
+                  className="h-4 w-4 accent-[var(--accent)]"
                 />
                 Cargar otro
               </label>
@@ -505,14 +519,14 @@ export function QuickAddModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-xl border border-zinc-800 px-4 py-2.5 text-sm font-medium text-zinc-300 hover:bg-zinc-900"
+                className="min-h-11 rounded-xl border border-zinc-800 px-4 py-2.5 text-sm font-medium text-zinc-300 hover:bg-zinc-900 sm:min-h-10"
               >
                 {editingGasto ? 'Cancelar' : 'Cerrar'}
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="neon-glow rounded-xl bg-purple-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-purple-500 disabled:opacity-50"
+                className="btn-primary min-h-11 rounded-xl px-5 py-2.5 text-sm font-semibold transition disabled:opacity-50 sm:min-h-10"
               >
                 {saving ? 'Guardando...' : editingGasto ? 'Guardar cambios' : 'Guardar (Enter)'}
               </button>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, ArrowLeft, ArrowRight, CalendarPlus, X } from 'lucide-react';
 import type { GastoInput } from '../../domain/presupuesto';
 import type { ReglaMaestroInput } from '../../domain/recurrencia';
@@ -14,6 +14,7 @@ import {
   formatUsd,
   parseMontoACentavos,
 } from '../format';
+import { useModalA11y } from './useModalA11y';
 
 interface ReglaPreview extends ReglaMaestroInput {
   montoSugeridoCentavos: number;
@@ -60,6 +61,12 @@ export function NewMonthModal({
   const [triageMap, setTriageMap] = useState<Record<number, 'arrastrar' | 'descartar'>>({});
   const [montosMaestro, setMontosMaestro] = useState<Record<number, string>>({});
 
+  const { titleId, containerRef } = useModalA11y({
+    open,
+    onClose,
+    disabled: loading || submitting,
+  });
+
   useEffect(() => {
     if (!open) return;
     setPreview(null);
@@ -92,14 +99,16 @@ export function NewMonthModal({
       .finally(() => setLoading(false));
   }, [open, periodoActual, periodoActualCerrado]);
 
-  useEffect(() => {
-    if (!open) return;
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape' && !loading && !submitting) onClose();
+  const triageCounts = useMemo(() => {
+    if (!preview) return { arrastrar: 0, descartar: 0 };
+    let arrastrar = 0;
+    let descartar = 0;
+    for (const p of preview.pendientesAnteriores) {
+      if ((triageMap[p.id] ?? 'arrastrar') === 'descartar') descartar++;
+      else arrastrar++;
     }
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, loading, submitting, onClose]);
+    return { arrastrar, descartar };
+  }, [preview, triageMap]);
 
   if (!open) return null;
 
@@ -174,21 +183,29 @@ export function NewMonthModal({
     }
   }
 
+  const saldoParsed = parseMontoACentavos(saldoInicial);
+  const sueldoParsed = parseMontoACentavos(sueldo);
+  const presParsed = parseMontoACentavos(presupuestoSemanal);
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 backdrop-blur-xs sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
+      aria-labelledby={titleId}
       onClick={(e) => {
         if (e.target === e.currentTarget && !loading && !submitting) onClose();
       }}
     >
-      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-t-3xl border border-zinc-800 bg-[#0d0d12] p-5 shadow-2xl sm:rounded-2xl">
-        <div className="flex items-center justify-between">
+      <div
+        ref={containerRef}
+        className="app-surface max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-t-3xl border p-5 shadow-2xl sm:rounded-2xl"
+      >
+        <div className="flex items-center justify-between gap-2">
           <div>
             <div className="flex items-center gap-2">
-              <CalendarPlus className="h-5 w-5 text-purple-400" />
-              <h2 className="text-base font-semibold text-zinc-100">
+              <CalendarPlus className="text-accent h-5 w-5" />
+              <h2 id={titleId} className="text-base font-semibold text-zinc-100">
                 Iniciar nuevo mes
                 {preview ? ` (${formatPeriodoLabel(preview.periodoSiguiente)})` : ''}
               </h2>
@@ -202,8 +219,9 @@ export function NewMonthModal({
           </div>
           <button
             type="button"
+            disabled={loading || submitting}
             onClick={onClose}
-            className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-50 sm:min-h-9 sm:min-w-9"
             aria-label="Cerrar"
           >
             <X className="h-4 w-4" />
@@ -214,14 +232,17 @@ export function NewMonthModal({
 
         {!loading && !preview && error && (
           <div className="mt-4 space-y-4">
-            <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-400">
+            <p
+              role="alert"
+              className="rounded-xl border border-red-500/35 bg-red-500/10 px-3 py-2 text-xs text-red-300"
+            >
               {error}
             </p>
             <div className="flex justify-end">
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-xl border border-zinc-800 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-900"
+                className="min-h-10 rounded-xl border border-zinc-800 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-900"
               >
                 Cerrar
               </button>
@@ -232,7 +253,7 @@ export function NewMonthModal({
         {!loading && preview && (
           <form onSubmit={handleSubmit} className="mt-4 space-y-4">
             {preview.existeSiguiente ? (
-              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-300">
+              <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-sm text-amber-300">
                 El período <strong>{preview.periodoSiguiente}</strong> ya existe. Podés
                 seleccionarlo desde el selector de períodos.
               </div>
@@ -251,7 +272,7 @@ export function NewMonthModal({
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <div>
-                    <label htmlFor="nm-saldo-inicial" className="mb-1 block text-xs text-zinc-400">
+                    <label htmlFor="nm-saldo-inicial" className="mb-1 block text-xs text-zinc-300">
                       Saldo inicial (ARS)
                     </label>
                     <input
@@ -260,11 +281,11 @@ export function NewMonthModal({
                       inputMode="decimal"
                       value={saldoInicial}
                       onChange={(e) => setSaldoInicial(formatMontoInput(e.target.value))}
-                      className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+                      className="app-canvas w-full rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-100 focus:border-[var(--accent-border)]"
                     />
                   </div>
                   <div>
-                    <label htmlFor="nm-sueldo" className="mb-1 block text-xs text-zinc-400">
+                    <label htmlFor="nm-sueldo" className="mb-1 block text-xs text-zinc-300">
                       Sueldo (ARS)
                     </label>
                     <input
@@ -273,12 +294,12 @@ export function NewMonthModal({
                       inputMode="decimal"
                       value={sueldo}
                       onChange={(e) => setSueldo(formatMontoInput(e.target.value))}
-                      className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+                      className="app-canvas w-full rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-100 focus:border-[var(--accent-border)]"
                     />
                   </div>
                   <div>
-                    <label htmlFor="nm-presupuesto" className="mb-1 block text-xs text-zinc-400">
-                      Presup. semanal
+                    <label htmlFor="nm-presupuesto" className="mb-1 block text-xs text-zinc-300">
+                      Presup. por cuarto
                     </label>
                     <input
                       id="nm-presupuesto"
@@ -286,20 +307,26 @@ export function NewMonthModal({
                       inputMode="decimal"
                       value={presupuestoSemanal}
                       onChange={(e) => setPresupuestoSemanal(formatMontoInput(e.target.value))}
-                      className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+                      className="app-canvas w-full rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-100 focus:border-[var(--accent-border)]"
                     />
                   </div>
                 </div>
 
                 {/* Triage de pendientes del mes anterior */}
                 {preview.pendientesAnteriores.length > 0 && (
-                  <div className="rounded-xl border border-zinc-800 bg-[#09090b] p-3">
+                  <div className="app-canvas rounded-xl border border-zinc-800 p-3">
                     <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                        Triage de pendientes de {preview.periodoAnterior} (
-                        {preview.pendientesAnteriores.length})
-                      </p>
-                      <div className="flex items-center gap-1.5 text-[11px]">
+                      <div>
+                        <p className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+                          Triage de pendientes de {preview.periodoAnterior} (
+                          {preview.pendientesAnteriores.length})
+                        </p>
+                        <p className="mt-0.5 text-xs text-zinc-400 tabular-nums">
+                          Arrastrar: <strong className="text-zinc-200">{triageCounts.arrastrar}</strong> ·
+                          Descartar: <strong className="text-zinc-200">{triageCounts.descartar}</strong>
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 text-xs">
                         <button
                           type="button"
                           onClick={() =>
@@ -309,7 +336,7 @@ export function NewMonthModal({
                               ),
                             )
                           }
-                          className="rounded-md border border-zinc-800 px-2 py-0.5 text-zinc-300 hover:border-purple-500/50 hover:text-purple-300"
+                          className="min-h-8 rounded-md border border-zinc-800 px-2.5 py-1 text-zinc-300 hover:border-[var(--accent-border)] hover:text-zinc-100"
                         >
                           Todos arrastrar
                         </button>
@@ -322,25 +349,25 @@ export function NewMonthModal({
                               ),
                             )
                           }
-                          className="rounded-md border border-zinc-800 px-2 py-0.5 text-zinc-300 hover:border-red-500/50 hover:text-red-300"
+                          className="min-h-8 rounded-md border border-zinc-800 px-2.5 py-1 text-zinc-300 hover:border-red-500/50 hover:text-red-300"
                         >
                           Todos descartar
                         </button>
                       </div>
                     </div>
-                    <div className="max-h-60 space-y-2 overflow-y-auto pr-1">
+                    <div className="max-h-60 divide-y divide-zinc-800/70 overflow-y-auto pr-1">
                       {preview.pendientesAnteriores.map((p) => {
                         const accion = triageMap[p.id] ?? 'arrastrar';
                         return (
                           <div
                             key={p.id}
-                            className="flex items-center justify-between gap-2 rounded-lg border border-zinc-800/80 bg-[#0d0d12] px-3 py-2"
+                            className="flex items-center justify-between gap-2 py-2.5"
                           >
                             <div className="min-w-0">
                               <p className="truncate text-sm font-medium text-zinc-200">
                                 {p.descripcion}
                               </p>
-                              <p className="text-xs text-zinc-500">
+                              <p className="text-xs text-zinc-400 tabular-nums">
                                 {formatFechaCorta(p.dia)} ·{' '}
                                 {p.tipo === 'tarjeta_usd'
                                   ? formatUsd(p.precioCentavos)
@@ -353,9 +380,9 @@ export function NewMonthModal({
                                 onClick={() =>
                                   setTriageMap((prev) => ({ ...prev, [p.id]: 'arrastrar' }))
                                 }
-                                className={`rounded-md px-2.5 py-1 font-medium transition ${
+                                className={`min-h-9 rounded-md px-2.5 py-1 font-medium transition sm:min-h-8 ${
                                   accion === 'arrastrar'
-                                    ? 'bg-purple-600 text-white'
+                                    ? 'btn-primary'
                                     : 'text-zinc-400 hover:text-zinc-200'
                                 }`}
                               >
@@ -366,9 +393,9 @@ export function NewMonthModal({
                                 onClick={() =>
                                   setTriageMap((prev) => ({ ...prev, [p.id]: 'descartar' }))
                                 }
-                                className={`rounded-md px-2.5 py-1 font-medium transition ${
+                                className={`min-h-9 rounded-md px-2.5 py-1 font-medium transition sm:min-h-8 ${
                                   accion === 'descartar'
-                                    ? 'bg-red-500/80 text-white'
+                                    ? 'bg-red-600 text-white'
                                     : 'text-zinc-400 hover:text-zinc-200'
                                 }`}
                               >
@@ -385,30 +412,72 @@ export function NewMonthModal({
                 {!periodoActualCerrado && (
                   <label
                     htmlFor="nm-cerrar-anterior"
-                    className="flex items-center gap-2 text-xs text-zinc-400"
+                    className="flex items-center gap-2 text-xs text-zinc-300"
                   >
                     <input
                       id="nm-cerrar-anterior"
                       type="checkbox"
                       checked={cerrarAnterior}
                       onChange={(e) => setCerrarAnterior(e.target.checked)}
-                      className="h-4 w-4 accent-purple-500"
+                      className="h-4 w-4 accent-[var(--accent)]"
                     />
                     Marcar {preview.periodoAnterior} como cerrado
                   </label>
                 )}
               </>
             ) : (
-              /* Paso 2: Revisión y ajuste de Maestro de Fijos y Servicios */
+              /* Paso 2: Resumen del Paso 1 (F10) + Revisión de Reglas de Fijos y Servicios */
               <div className="space-y-3">
+                <div className="app-canvas rounded-xl border border-zinc-800 p-3 text-xs">
+                  <p className="mb-1.5 font-semibold uppercase tracking-wider text-zinc-400">
+                    Resumen del Paso 1
+                  </p>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-zinc-300 tabular-nums">
+                    <span>
+                      Inicial:{' '}
+                      <strong className="text-zinc-100">
+                        {saldoParsed !== null ? formatArs(saldoParsed) : '—'}
+                      </strong>
+                    </span>
+                    <span>
+                      Sueldo:{' '}
+                      <strong className="text-zinc-100">
+                        {sueldoParsed !== null ? formatArs(sueldoParsed) : '—'}
+                      </strong>
+                    </span>
+                    <span>
+                      Presup./cuarto:{' '}
+                      <strong className="text-zinc-100">
+                        {presParsed !== null ? formatArs(presParsed) : '—'}
+                      </strong>
+                    </span>
+                    {preview.pendientesAnteriores.length > 0 && (
+                      <span>
+                        Pendientes:{' '}
+                        <strong className="text-zinc-100">
+                          {triageCounts.arrastrar} arrastrar / {triageCounts.descartar} descartar
+                        </strong>
+                      </span>
+                    )}
+                    {!periodoActualCerrado && (
+                      <span>
+                        {preview.periodoAnterior}:{' '}
+                        <strong className={cerrarAnterior ? 'text-amber-300' : 'text-zinc-200'}>
+                          {cerrarAnterior ? 'se cierra' : 'queda abierto'}
+                        </strong>
+                      </span>
+                    )}
+                  </div>
+                </div>
+
                 <p className="text-xs text-zinc-400">
-                  Revisá los valores de tus fijos y servicios antes de generar los{' '}
-                  <strong className="text-purple-300">{preview.cantidadGenerados}</strong>{' '}
+                  Revisá los valores de tus reglas de fijos y servicios antes de generar los{' '}
+                  <strong className="text-accent tabular-nums">{preview.cantidadGenerados}</strong>{' '}
                   pendientes de {formatPeriodoLabel(preview.periodoSiguiente)}. Si modificás algún
-                  monto, también se actualiza en el Maestro.
+                  monto, también se actualiza la regla para los próximos meses.
                 </p>
 
-                <div className="space-y-2">
+                <div className="divide-y divide-zinc-800/70 rounded-xl border border-zinc-800 bg-[var(--bg-canvas)]">
                   {preview.reglasActivas.map((r) => {
                     const val = montosMaestro[r.id] ?? centavosAInput(r.montoSugeridoCentavos);
                     const parsed = parseMontoACentavos(val);
@@ -423,10 +492,8 @@ export function NewMonthModal({
                     return (
                       <div
                         key={r.id}
-                        className={`flex flex-wrap items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 transition ${
-                          modificado
-                            ? 'border-2 border-amber-500/35 bg-amber-500/[0.06]'
-                            : 'border border-zinc-800/80 bg-[#09090b]'
+                        className={`flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 transition ${
+                          modificado ? 'bg-amber-500/[0.06]' : ''
                         }`}
                       >
                         <div className="min-w-0 flex-1">
@@ -437,17 +504,17 @@ export function NewMonthModal({
                             </span>
                             {modificado && (
                               <span className="rounded-full border border-amber-500/25 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
-                                Actualiza maestro
+                                Actualiza regla
                               </span>
                             )}
                           </div>
-                          <p className="text-xs text-zinc-500">{freqLabel}</p>
+                          <p className="text-xs text-zinc-400">{freqLabel}</p>
                         </div>
 
                         <div className="w-36 shrink-0">
                           <label
                             htmlFor={`nm-regla-${r.id}`}
-                            className="mb-1 block text-[11px] text-zinc-400"
+                            className="mb-1 block text-xs text-zinc-400"
                           >
                             Monto (ARS)
                           </label>
@@ -462,7 +529,7 @@ export function NewMonthModal({
                                 [r.id]: formatMontoInput(e.target.value),
                               }))
                             }
-                            className="w-full rounded-lg border border-zinc-800 bg-[#0d0d12] px-2.5 py-1.5 text-right text-sm font-medium text-zinc-100 focus:border-purple-500 focus:outline-none"
+                            className="app-surface w-full rounded-lg border border-zinc-800 px-2.5 py-1.5 text-right text-sm font-medium text-zinc-100 focus:border-[var(--accent-border)]"
                           />
                         </div>
                       </div>
@@ -473,7 +540,10 @@ export function NewMonthModal({
             )}
 
             {error && (
-              <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-400">
+              <p
+                role="alert"
+                className="rounded-xl border border-red-500/35 bg-red-500/10 px-3 py-2 text-xs text-red-300"
+              >
                 {error}
               </p>
             )}
@@ -486,7 +556,7 @@ export function NewMonthModal({
                     setError(null);
                     setStep(1);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-900"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-zinc-800 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-900 sm:min-h-9"
                 >
                   <ArrowLeft className="h-4 w-4" />
                   Volver
@@ -495,7 +565,7 @@ export function NewMonthModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="rounded-xl border border-zinc-800 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-900"
+                  className="min-h-11 rounded-xl border border-zinc-800 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-900 sm:min-h-9"
                 >
                   Cancelar
                 </button>
@@ -505,7 +575,7 @@ export function NewMonthModal({
                 (step === 1 && tienePaso2 ? (
                   <button
                     type="submit"
-                    className="neon-glow inline-flex items-center gap-1.5 rounded-xl bg-purple-600 px-4 py-2 text-sm font-semibold text-white hover:bg-purple-500"
+                    className="btn-primary inline-flex min-h-11 items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold sm:min-h-9"
                   >
                     Siguiente
                     <ArrowRight className="h-4 w-4" />
@@ -514,7 +584,7 @@ export function NewMonthModal({
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="neon-glow inline-flex items-center gap-1.5 rounded-xl bg-purple-600 px-4 py-2 text-sm font-semibold text-white hover:bg-purple-500 disabled:opacity-50"
+                    className="btn-primary inline-flex min-h-11 items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-50 sm:min-h-9"
                   >
                     {submitting ? 'Iniciando...' : `Crear ${preview.periodoSiguiente}`}
                     <ArrowRight className="h-4 w-4" />

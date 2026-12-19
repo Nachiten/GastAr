@@ -81,7 +81,7 @@ function SubFields({
             placeholder="Ej. Spotify, iCloud..."
             value={form.nombre}
             onChange={(e) => setForm((f) => ({ ...f, nombre: e.target.value }))}
-            className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+            className="app-canvas w-full rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-[var(--accent-border)]"
           />
         </div>
         <div>
@@ -95,7 +95,7 @@ function SubFields({
             placeholder="Ej. 5.000"
             value={form.monto}
             onChange={(e) => setForm((f) => ({ ...f, monto: formatMontoInput(e.target.value) }))}
-            className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+            className="app-canvas w-full rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-[var(--accent-border)]"
           />
         </div>
         <div>
@@ -108,7 +108,7 @@ function SubFields({
             onChange={(e) =>
               setForm((f) => ({ ...f, moneda: e.target.value as MonedaSuscripcion }))
             }
-            className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+            className="app-canvas w-full rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-[var(--accent-border)]"
           >
             <option value="ARS">ARS</option>
             <option value="USD">USD</option>
@@ -127,7 +127,7 @@ function SubFields({
             onChange={(e) =>
               setForm((f) => ({ ...f, frecuencia: e.target.value as FrecuenciaSuscripcion }))
             }
-            className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+            className="app-canvas w-full rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-[var(--accent-border)]"
           >
             <option value="mensual">Mensual</option>
             <option value="anual">Anual</option>
@@ -144,7 +144,7 @@ function SubFields({
             max={31}
             value={form.dia}
             onChange={(e) => setForm((f) => ({ ...f, dia: e.target.value }))}
-            className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+            className="app-canvas w-full rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-[var(--accent-border)]"
           />
         </div>
         {form.frecuencia === 'anual' && (
@@ -159,7 +159,7 @@ function SubFields({
               max={12}
               value={form.mes}
               onChange={(e) => setForm((f) => ({ ...f, mes: e.target.value }))}
-              className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+              className="app-canvas w-full rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-[var(--accent-border)]"
             />
           </div>
         )}
@@ -173,7 +173,7 @@ function SubFields({
             onChange={(e) =>
               setForm((f) => ({ ...f, estado: e.target.value as EstadoSuscripcion }))
             }
-            className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+            className="app-canvas w-full rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-[var(--accent-border)]"
           >
             <option value="activa">Activa</option>
             <option value="cancelada">Cancelada</option>
@@ -209,6 +209,7 @@ export function SuscripcionesTab({
   const [createForm, setCreateForm] = useState<SubFormState>(EMPTY_SUB);
   const [editing, setEditing] = useState<SuscripcionRow | null>(null);
   const [editForm, setEditForm] = useState<SubFormState>(EMPTY_SUB);
+  const [editError, setEditError] = useState<string | null>(null);
 
   async function createSuscripcion(e: React.FormEvent) {
     e.preventDefault();
@@ -233,10 +234,10 @@ export function SuscripcionesTab({
   async function updateSuscripcion(e: React.FormEvent) {
     e.preventDefault();
     if (!editing) return;
-    onError(null);
+    setEditError(null);
     const payload = buildPayload(editForm);
     if (!payload) {
-      onError('Completá nombre y monto válido');
+      setEditError('Completá nombre y monto válido');
       return;
     }
     try {
@@ -246,11 +247,12 @@ export function SuscripcionesTab({
       });
       await readJsonOrThrow(res);
       setEditing(null);
+      setEditError(null);
       await onReload();
       onRefreshDashboard();
       onNotice('Suscripción actualizada');
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'Error guardando suscripción');
+      setEditError(err instanceof Error ? err.message : 'Error guardando suscripción');
     }
   }
 
@@ -258,7 +260,7 @@ export function SuscripcionesTab({
     <div className="space-y-4">
       <form
         onSubmit={createSuscripcion}
-        className="space-y-3 rounded-2xl border border-zinc-800/80 bg-[#0d0d12] p-4"
+        className="app-surface space-y-3 rounded-2xl border p-4"
       >
         <h2 className="text-sm font-semibold text-zinc-100">
           Nueva suscripción (solo widget informativo)
@@ -267,7 +269,7 @@ export function SuscripcionesTab({
         <div className="flex justify-end">
           <button
             type="submit"
-            className="neon-glow inline-flex items-center gap-1.5 rounded-xl bg-purple-600 px-4 py-2 text-sm font-semibold text-white hover:bg-purple-500"
+            className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold transition"
           >
             <Plus className="h-4 w-4" />
             Agregar suscripción
@@ -275,22 +277,22 @@ export function SuscripcionesTab({
         </div>
       </form>
 
-      <div className="space-y-2">
+      <div className="app-surface divide-y divide-zinc-800/70 rounded-2xl border">
         {suscripciones.length === 0 ? (
-          <p className="rounded-2xl border border-zinc-800/80 bg-[#0d0d12] p-6 text-center text-xs text-zinc-500">
+          <p className="p-6 text-center text-xs text-zinc-400">
             Sin suscripciones cargadas.
           </p>
         ) : (
           suscripciones.map((s) => (
             <div
               key={s.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-zinc-800/80 bg-[#0d0d12] px-4 py-3"
+              className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"
             >
               <div>
                 <div className="flex items-center gap-2">
                   <span
                     className={`text-sm font-semibold ${
-                      s.estado === 'activa' ? 'text-zinc-100' : 'text-zinc-500 line-through'
+                      s.estado === 'activa' ? 'text-zinc-100' : 'text-zinc-400 line-through'
                     }`}
                   >
                     {s.nombre}
@@ -299,16 +301,19 @@ export function SuscripcionesTab({
                     {s.frecuencia}
                   </span>
                 </div>
-                <p className="text-xs text-zinc-500">
-                  {s.moneda === 'USD' ? formatUsd(s.montoCentavos) : formatArs(s.montoCentavos)} ·
-                  Día {s.diaRenovacion}
+                <p className="text-xs text-zinc-400 tabular-nums">
+                  <span className={s.moneda === 'USD' ? 'font-medium text-sky-300' : ''}>
+                    {s.moneda === 'USD' ? formatUsd(s.montoCentavos) : formatArs(s.montoCentavos)}
+                  </span>{' '}
+                  · Día {s.diaRenovacion}
                   {s.frecuencia === 'anual' && s.mesRenovacion ? ` / Mes ${s.mesRenovacion}` : ''}
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => {
+                    setEditError(null);
                     setEditing(s);
                     setEditForm({
                       nombre: s.nombre,
@@ -320,7 +325,7 @@ export function SuscripcionesTab({
                       estado: s.estado,
                     });
                   }}
-                  className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 sm:min-h-8 sm:min-w-8"
                   title="Editar"
                   aria-label={`Editar ${s.nombre}`}
                 >
@@ -342,7 +347,7 @@ export function SuscripcionesTab({
                       },
                     })
                   }
-                  className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-red-400"
+                  className="ml-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-zinc-400 hover:bg-red-500/15 hover:text-red-400 sm:min-h-8 sm:min-w-8"
                   title="Eliminar"
                   aria-label={`Eliminar ${s.nombre}`}
                 >
@@ -354,20 +359,31 @@ export function SuscripcionesTab({
         )}
       </div>
 
-      <EditModal open={Boolean(editing)} title="Editar suscripción" onClose={() => setEditing(null)}>
+      <EditModal
+        open={Boolean(editing)}
+        title="Editar suscripción"
+        error={editError}
+        onClose={() => {
+          setEditError(null);
+          setEditing(null);
+        }}
+      >
         <form onSubmit={updateSuscripcion} className="space-y-4">
           <SubFields idPrefix="sub-edit" form={editForm} setForm={setEditForm} />
           <div className="flex justify-end gap-2">
             <button
               type="button"
-              onClick={() => setEditing(null)}
+              onClick={() => {
+                setEditError(null);
+                setEditing(null);
+              }}
               className="rounded-xl border border-zinc-800 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-900"
             >
               Cancelar
             </button>
             <button
               type="submit"
-              className="neon-glow rounded-xl bg-purple-600 px-4 py-2 text-sm font-semibold text-white hover:bg-purple-500"
+              className="btn-primary rounded-xl px-4 py-2 text-sm font-semibold transition"
             >
               Guardar cambios
             </button>

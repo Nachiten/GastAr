@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CreditCard, Repeat, SlidersHorizontal, Sparkles, Tag, Wallet, Wrench } from 'lucide-react';
+import { CreditCard, Repeat, SlidersHorizontal, Sparkles, Tag, Wallet, Wrench, X } from 'lucide-react';
 import type { TarjetaInput } from '../../domain/presupuesto';
 import type { ReglaMaestroInput } from '../../domain/recurrencia';
 import { client, readJsonOrThrow } from '../api';
@@ -36,6 +36,7 @@ export function Config({
   onPeriodoDeleted,
 }: ConfigProps) {
   const [tab, setTab] = useState<ConfigTab>('maestro');
+  const [loadingInit, setLoadingInit] = useState(true);
   const [tarjetas, setTarjetas] = useState<TarjetaInput[]>([]);
   const [categorias, setCategorias] = useState<CategoriaRow[]>([]);
   const [formasPago, setFormasPago] = useState<FormaPagoRow[]>([]);
@@ -78,6 +79,8 @@ export function Config({
       setSuscripciones(sJson.suscripciones);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error cargando configuración');
+    } finally {
+      setLoadingInit(false);
     }
   }, []);
 
@@ -114,43 +117,89 @@ export function Config({
 
   return (
     <div className="space-y-5">
-      <div className="flex gap-2 overflow-x-auto pb-1 sm:flex-wrap">
-        {tabs.map((t) => {
-          const Icon = t.icon;
-          const active = tab === t.id;
-          return (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => {
-                setTab(t.id);
-                setError(null);
-              }}
-              className={`inline-flex shrink-0 items-center gap-2 rounded-xl border px-3.5 py-2 text-sm font-medium transition ${
-                active
-                  ? 'border-purple-500/60 bg-purple-500/15 text-purple-200'
-                  : 'border-zinc-800 bg-[#0d0d12] text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
-              }`}
-            >
-              <Icon className="h-4 w-4" />
-              {t.label}
-            </button>
-          );
-        })}
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h1 className="text-lg font-bold text-zinc-100">Configuración</h1>
+        {periodoActual && (
+          <span className="text-xs text-zinc-400 tabular-nums">
+            Período activo: <strong className="text-zinc-200">{periodoActual.periodo}</strong>
+          </span>
+        )}
+      </div>
+
+      {/* Navegación de 7 tabs con fade lateral de scroll en móvil y role="tablist" (F8) */}
+      <div className="relative">
+        <div
+          role="tablist"
+          aria-label="Secciones de configuración"
+          className="flex gap-2 overflow-x-auto pb-1 pr-6 sm:flex-wrap sm:pr-0"
+        >
+          {tabs.map((t) => {
+            const Icon = t.icon;
+            const active = tab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => {
+                  setTab(t.id);
+                  setError(null);
+                }}
+                className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border px-3.5 py-2 text-sm font-medium transition sm:min-h-9 ${
+                  active
+                    ? 'border-accent bg-accent-soft text-accent'
+                    : 'app-surface text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-[var(--bg-canvas)] to-transparent sm:hidden"
+        />
       </div>
 
       {error && (
-        <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2 text-xs text-red-400">
-          {error}
-        </p>
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-2 rounded-xl border border-red-500/35 bg-red-500/10 px-3.5 py-2 text-xs text-red-300"
+        >
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => setError(null)}
+            aria-label="Cerrar error"
+            className="inline-flex min-h-8 min-w-8 shrink-0 items-center justify-center rounded-lg text-red-300 hover:bg-red-500/15"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
       )}
       {notice && (
-        <p className="rounded-xl border border-purple-500/30 bg-purple-500/10 px-3.5 py-2 text-xs text-purple-300">
+        <p
+          role="status"
+          aria-live="polite"
+          className="border-accent bg-accent-soft text-accent rounded-xl border px-3.5 py-2 text-xs"
+        >
           {notice}
         </p>
       )}
 
-      {tab === 'tarjetas' && (
+      {loadingInit ? (
+        <div className="space-y-3" role="status" aria-label="Cargando configuración">
+          <div className="app-surface h-28 animate-pulse rounded-2xl border" />
+          <div className="app-surface h-16 animate-pulse rounded-2xl border" />
+          <div className="app-surface h-16 animate-pulse rounded-2xl border" />
+          <p className="sr-only">Cargando configuración...</p>
+        </div>
+      ) : (
+        <>
+          {tab === 'tarjetas' && (
         <TarjetasTab
           tarjetas={tarjetas}
           onReload={loadAll}
@@ -220,16 +269,18 @@ export function Config({
         />
       )}
 
-      {tab === 'periodo' && (
-        <PeriodoExportTab
-          periodos={periodos}
-          periodoActual={periodoActual}
-          onRefreshDashboard={onRefreshDashboard}
-          onPeriodoDeleted={onPeriodoDeleted}
-          onError={setError}
-          onNotice={flashNotice}
-          onAskDelete={setConfirmDelete}
-        />
+          {tab === 'periodo' && (
+            <PeriodoExportTab
+              periodos={periodos}
+              periodoActual={periodoActual}
+              onRefreshDashboard={onRefreshDashboard}
+              onPeriodoDeleted={onPeriodoDeleted}
+              onError={setError}
+              onNotice={flashNotice}
+              onAskDelete={setConfirmDelete}
+            />
+          )}
+        </>
       )}
 
       <ConfirmDialog

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Download, Pencil, Trash2 } from 'lucide-react';
+import { Download, Palette, Pencil, Trash2 } from 'lucide-react';
 import { client, readJsonOrThrow } from '../../api';
 import {
   centavosAInput,
@@ -9,6 +9,7 @@ import {
   parseMontoACentavos,
 } from '../../format';
 import { EditModal } from '../../components/EditModal';
+import { ACCENT_OPTIONS, applyAccent, readSavedAccent, type AccentColor } from '../../theme';
 import type { PeriodoRow } from '../Dashboard';
 
 interface PeriodoExportTabProps {
@@ -45,6 +46,8 @@ export function PeriodoExportTab({
   const [sueldo, setSueldo] = useState('');
   const [presupuesto, setPresupuesto] = useState('');
   const [cerrado, setCerrado] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [accent, setAccent] = useState<AccentColor>(readSavedAccent);
 
   useEffect(() => {
     if (anios.length === 0) {
@@ -64,6 +67,7 @@ export function PeriodoExportTab({
 
   function startEdit(p: PeriodoRow) {
     onError(null);
+    setEditError(null);
     setEditPeriodo(p.periodo);
     setSaldoInicial(centavosAInput(p.saldoInicialCentavos));
     setSueldo(centavosAInput(p.sueldoCentavos));
@@ -74,7 +78,7 @@ export function PeriodoExportTab({
   async function savePeriodo(e: React.FormEvent) {
     e.preventDefault();
     if (!editPeriodo) return;
-    onError(null);
+    setEditError(null);
     const saldoInicialCentavos = parseMontoACentavos(saldoInicial);
     const sueldoCentavos = parseMontoACentavos(sueldo);
     const presupuestoSemanalCentavos = parseMontoACentavos(presupuesto);
@@ -83,7 +87,7 @@ export function PeriodoExportTab({
       sueldoCentavos === null ||
       presupuestoSemanalCentavos === null
     ) {
-      onError('Revisá los montos del período');
+      setEditError('Revisá los montos del período');
       return;
     }
     try {
@@ -98,10 +102,11 @@ export function PeriodoExportTab({
       });
       await readJsonOrThrow(res);
       setEditPeriodo(null);
+      setEditError(null);
       onRefreshDashboard();
       onNotice(`Período ${editPeriodo} actualizado`);
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'Error actualizando período');
+      setEditError(err instanceof Error ? err.message : 'Error actualizando período');
     }
   }
 
@@ -117,10 +122,10 @@ export function PeriodoExportTab({
                   key={anio}
                   type="button"
                   onClick={() => setAnioSeleccionado(anio)}
-                  className={`rounded-lg border px-3 py-1 text-xs font-semibold transition ${
+                  className={`rounded-lg border px-3 py-1 text-xs font-semibold tabular-nums transition ${
                     anioSeleccionado === anio
-                      ? 'border-purple-500/60 bg-purple-500/15 text-purple-200'
-                      : 'border-zinc-800 bg-[#0d0d12] text-zinc-400 hover:text-zinc-200'
+                      ? 'border-accent bg-accent-soft text-accent'
+                      : 'app-surface text-zinc-400 hover:text-zinc-200'
                   }`}
                 >
                   {anio}
@@ -130,22 +135,22 @@ export function PeriodoExportTab({
           )}
         </div>
 
-        <div className="space-y-2">
+        <div className="app-surface divide-y divide-zinc-800/70 rounded-2xl border">
           {periodosDelAnio.map((p) => {
             const isSelected = periodoActual?.periodo === p.periodo;
             return (
               <div
                 key={p.periodo}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-800/80 bg-[#0d0d12] px-4 py-3"
+                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
               >
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-semibold text-zinc-100">
                       {formatPeriodoLabel(p.periodo)}
                     </span>
-                    <span className="text-xs text-zinc-500">{p.periodo}</span>
+                    <span className="text-xs text-zinc-400 tabular-nums">{p.periodo}</span>
                     {isSelected && (
-                      <span className="rounded-full bg-purple-500/15 px-2 py-0.5 text-[10px] font-semibold text-purple-300">
+                      <span className="badge-accent rounded-full px-2 py-0.5 text-[10px] font-semibold">
                         En vista
                       </span>
                     )}
@@ -155,7 +160,7 @@ export function PeriodoExportTab({
                       </span>
                     )}
                   </div>
-                  <p className="mt-0.5 text-xs text-zinc-500">
+                  <p className="mt-0.5 text-xs text-zinc-400 tabular-nums">
                     Inicial: {formatArs(p.saldoInicialCentavos)} · Sueldo:{' '}
                     {formatArs(p.sueldoCentavos)} · Presup./Q:{' '}
                     {formatArs(p.presupuestoSemanalCentavos)}
@@ -166,7 +171,7 @@ export function PeriodoExportTab({
                   <a
                     href={`/api/config/export?format=csv&periodo=${p.periodo}`}
                     download
-                    className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-[#09090b] px-2.5 py-1.5 text-xs text-zinc-300 hover:border-purple-500/40"
+                    className="app-canvas inline-flex min-h-11 items-center gap-1 rounded-lg border border-zinc-800 px-3 py-1.5 text-xs text-zinc-300 hover:border-[var(--accent-border)] sm:min-h-8 sm:px-2.5"
                     title={`Exportar ${p.periodo} a CSV`}
                   >
                     <Download className="h-3.5 w-3.5" />
@@ -175,7 +180,7 @@ export function PeriodoExportTab({
                   <button
                     type="button"
                     onClick={() => startEdit(p)}
-                    className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                    className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 sm:min-h-8 sm:min-w-8"
                     title="Editar período"
                     aria-label={`Editar período ${p.periodo}`}
                   >
@@ -198,7 +203,7 @@ export function PeriodoExportTab({
                         },
                       })
                     }
-                    className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-red-400"
+                    className="ml-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-zinc-400 hover:bg-red-500/15 hover:text-red-400 sm:min-h-8 sm:min-w-8"
                     title="Eliminar período"
                     aria-label={`Eliminar período ${p.periodo}`}
                   >
@@ -211,7 +216,50 @@ export function PeriodoExportTab({
         </div>
       </div>
 
-      <div className="rounded-2xl border border-zinc-800/80 bg-[#0d0d12] p-4">
+      <div className="app-surface rounded-2xl border p-4">
+        <div className="flex items-center gap-2">
+          <Palette className="icon-section h-4 w-4" />
+          <h2 className="text-sm font-semibold text-zinc-100">Apariencia — Color de acento</h2>
+        </div>
+        <p className="mt-1 text-xs text-zinc-400">
+          Elegí el color de acento para botones, pestaña activa y detalles. Se guarda en este
+          navegador.
+        </p>
+        <div
+          role="group"
+          aria-label="Color de acento"
+          className="mt-3 flex flex-wrap gap-2"
+        >
+          {ACCENT_OPTIONS.map((opt) => {
+            const active = accent === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  setAccent(opt.id);
+                  applyAccent(opt.id);
+                }}
+                className={`inline-flex min-h-10 items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
+                  active
+                    ? 'border-accent bg-accent-soft text-accent'
+                    : 'app-canvas border-zinc-800 text-zinc-300 hover:border-zinc-700 hover:text-zinc-100'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className="h-3.5 w-3.5 rounded-full ring-1 ring-white/25"
+                  style={{ backgroundColor: opt.swatch }}
+                />
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="app-surface rounded-2xl border p-4">
         <h2 className="text-sm font-semibold text-zinc-100">Exportación completa y backup</h2>
         <p className="mt-1 text-xs text-zinc-400">
           Descargá todos tus datos en formato JSON completo o el historial de gastos en CSV.
@@ -220,7 +268,7 @@ export function PeriodoExportTab({
           <a
             href="/api/config/export?format=json"
             download
-            className="inline-flex items-center gap-2 rounded-xl border border-purple-600/40 bg-purple-600/10 px-4 py-2 text-sm font-medium text-purple-200 transition hover:border-purple-600/65 hover:bg-purple-600/20"
+            className="btn-accent-soft inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-sm font-medium transition"
           >
             <Download className="h-4 w-4" />
             Backup completo (.json)
@@ -228,7 +276,7 @@ export function PeriodoExportTab({
           <a
             href="/api/config/export?format=csv"
             download
-            className="inline-flex items-center gap-2 rounded-xl border border-zinc-800 bg-[#09090b] px-4 py-2 text-sm font-medium text-zinc-300 hover:border-purple-500/40"
+            className="app-canvas inline-flex items-center gap-2 rounded-xl border border-zinc-800 px-4 py-2 text-sm font-medium text-zinc-300 hover:border-[var(--accent-border)]"
           >
             <Download className="h-4 w-4" />
             Todos los gastos (.csv)
@@ -239,7 +287,11 @@ export function PeriodoExportTab({
       <EditModal
         open={Boolean(editPeriodo)}
         title={editPeriodo ? `${formatPeriodoLabel(editPeriodo)} (${editPeriodo})` : 'Editar período'}
-        onClose={() => setEditPeriodo(null)}
+        error={editError}
+        onClose={() => {
+          setEditError(null);
+          setEditPeriodo(null);
+        }}
       >
         <form onSubmit={savePeriodo} className="space-y-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -254,7 +306,7 @@ export function PeriodoExportTab({
                 autoFocus
                 value={saldoInicial}
                 onChange={(e) => setSaldoInicial(formatMontoInput(e.target.value))}
-                className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+                className="app-canvas w-full rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-100 focus:border-[var(--accent-border)]"
               />
             </div>
             <div>
@@ -267,12 +319,12 @@ export function PeriodoExportTab({
                 inputMode="decimal"
                 value={sueldo}
                 onChange={(e) => setSueldo(formatMontoInput(e.target.value))}
-                className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+                className="app-canvas w-full rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-100 focus:border-[var(--accent-border)]"
               />
             </div>
             <div>
               <label htmlFor="per-edit-presup" className="mb-1 block text-xs text-zinc-400">
-                Presup. semanal
+                Presup. por cuarto
               </label>
               <input
                 id="per-edit-presup"
@@ -280,7 +332,7 @@ export function PeriodoExportTab({
                 inputMode="decimal"
                 value={presupuesto}
                 onChange={(e) => setPresupuesto(formatMontoInput(e.target.value))}
-                className="w-full rounded-xl border border-zinc-800 bg-[#09090b] px-3 py-2 text-sm text-zinc-100 focus:border-purple-500 focus:outline-none"
+                className="app-canvas w-full rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-100 focus:border-[var(--accent-border)]"
               />
             </div>
           </div>
@@ -294,7 +346,7 @@ export function PeriodoExportTab({
               type="checkbox"
               checked={cerrado}
               onChange={(e) => setCerrado(e.target.checked)}
-              className="h-4 w-4 accent-purple-500"
+              className="h-4 w-4 accent-[var(--accent)]"
             />
             Período cerrado (muestra saldo final sin dividir por cuartos)
           </label>
@@ -302,14 +354,17 @@ export function PeriodoExportTab({
           <div className="flex justify-end gap-2">
             <button
               type="button"
-              onClick={() => setEditPeriodo(null)}
+              onClick={() => {
+                setEditError(null);
+                setEditPeriodo(null);
+              }}
               className="rounded-xl border border-zinc-800 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-900"
             >
               Cancelar
             </button>
             <button
               type="submit"
-              className="neon-glow rounded-xl bg-purple-600 px-4 py-2 text-sm font-semibold text-white hover:bg-purple-500"
+              className="btn-primary rounded-xl px-4 py-2 text-sm font-semibold transition"
             >
               Guardar cambios
             </button>

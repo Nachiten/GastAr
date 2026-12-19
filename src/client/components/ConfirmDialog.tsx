@@ -1,11 +1,14 @@
-import { useEffect } from 'react';
-import { AlertTriangle, X } from 'lucide-react';
+import { useRef } from 'react';
+import { AlertTriangle, CheckCheck, X } from 'lucide-react';
+import { useModalA11y } from './useModalA11y';
 
 interface ConfirmDialogProps {
   open: boolean;
   title: string;
   description: string;
+  details?: React.ReactNode;
   confirmLabel?: string;
+  variant?: 'danger' | 'primary';
   loading?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
@@ -15,56 +18,81 @@ export function ConfirmDialog({
   open,
   title,
   description,
+  details,
   confirmLabel = 'Eliminar',
+  variant = 'danger',
   loading = false,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
-  useEffect(() => {
-    if (!open) return;
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape' && !loading) onCancel();
-    }
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, loading, onCancel]);
+  const cancelBtnRef = useRef<HTMLButtonElement | null>(null);
+  const { titleId, descriptionId, containerRef } = useModalA11y({
+    open,
+    onClose: onCancel,
+    disabled: loading,
+    initialFocusRef: cancelBtnRef,
+  });
 
   if (!open) return null;
+
+  const isPrimary = variant === 'primary';
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
+      aria-labelledby={titleId}
+      aria-describedby={descriptionId}
       onClick={(e) => {
         if (e.target === e.currentTarget && !loading) onCancel();
       }}
     >
-      <div className="w-full max-w-sm rounded-2xl border border-zinc-800 bg-[#0d0d12] p-5 shadow-2xl">
+      <div
+        ref={containerRef}
+        className="app-surface w-full max-w-md rounded-2xl border p-5 shadow-2xl"
+      >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-red-500/15 text-red-400">
-              <AlertTriangle className="h-5 w-5" />
+            <div
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                isPrimary ? 'bg-accent-soft text-accent' : 'bg-red-500/15 text-red-400'
+              }`}
+            >
+              {isPrimary ? (
+                <CheckCheck className="h-5 w-5" />
+              ) : (
+                <AlertTriangle className="h-5 w-5" />
+              )}
             </div>
-            <h3 className="text-base font-semibold text-zinc-100">{title}</h3>
+            <h3 id={titleId} className="text-base font-semibold text-zinc-100">
+              {title}
+            </h3>
           </div>
           <button
             type="button"
             disabled={loading}
             onClick={onCancel}
-            className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 disabled:opacity-50"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 disabled:opacity-50 sm:min-h-9 sm:min-w-9"
             aria-label="Cerrar"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
-        <p className="mt-3 text-sm text-zinc-400">{description}</p>
+
+        <p id={descriptionId} className="mt-3 text-sm text-zinc-300">
+          {description}
+        </p>
+
+        {details && <div className="mt-3">{details}</div>}
+
         <div className="mt-5 flex justify-end gap-2">
           <button
+            ref={cancelBtnRef}
             type="button"
             disabled={loading}
             onClick={onCancel}
-            className="rounded-xl border border-zinc-800 px-3.5 py-2 text-sm font-medium text-zinc-300 hover:bg-zinc-900 disabled:opacity-50"
+            className="min-h-11 rounded-xl border border-zinc-700/80 px-4 py-2 text-sm font-medium text-zinc-200 hover:bg-zinc-800/80 disabled:opacity-50 sm:min-h-9"
           >
             Cancelar
           </button>
@@ -72,7 +100,9 @@ export function ConfirmDialog({
             type="button"
             disabled={loading}
             onClick={onConfirm}
-            className="rounded-xl bg-red-500 px-3.5 py-2 text-sm font-semibold text-white hover:bg-red-600 disabled:opacity-50"
+            className={`min-h-11 rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 sm:min-h-9 ${
+              isPrimary ? 'btn-primary' : 'bg-red-600 hover:bg-red-500'
+            }`}
           >
             {loading ? 'Procesando...' : confirmLabel}
           </button>
