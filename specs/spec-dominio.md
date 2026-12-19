@@ -1,6 +1,6 @@
 ---
 status: active
-updated: 2026-12-17
+updated: 2026-12-18
 code:
   - src/domain/presupuesto.ts
   - src/domain/recurrencia.ts
@@ -70,10 +70,15 @@ Todo movimiento vive en la misma tabla filtrado por `user_email` y `periodo` (`Y
   - Atajo de teclado **`N`** en desktop para abrir el modal sin soltar el teclado; no se resetea el formulario ante refreshes en background.
   - **Templates de carga rápida (`Config > Carga rápida`):** ABM de chips personalizables (`label`, `descripcion`, `categoria`, `formaPago`, `tipo`, `esNegativo`) que precargan el modal en 1 toque.
 - **Acciones de 1 clic en `Pendientes`:**
-  - **Marcar como pagado** (`pendiente → ejecutado`, con confirmación rápida de monto/forma de pago/fecha).
-  - **Pagar tarjetas en lote** para todos los pendientes de tarjeta del período o por tarjeta específica.
+  - **Marcar como pagado** (`pendiente → ejecutado`, con confirmación rápida de monto/forma de pago/fecha y toast con `Deshacer`).
+  - **Pagar tarjetas en lote** para todos los pendientes de tarjeta del período o por tarjeta específica (con confirmación y preview explícito).
+  - **Eliminar todos los pendientes** del período actual (`DELETE /api/gastos/pendientes?periodo=YYYY-MM`) con confirmación tipeada estilo GitHub (`borro X pendientes` / `borro 1 pendiente`).
   - **Editar** fecha, monto o cualquier campo.
   - **Cancelar / Eliminar** (con confirmación) sin modificar la plantilla maestra.
+- **Períodos cerrados en modo solo lectura (`cerrado = true`):**
+  - En frontend se inhabilitan la creación y edición de movimientos, el atajo `N`, el FAB `+` móvil, la edición de saldos reales en conciliación, las acciones en `Pendientes` y `Generar pendientes` en `Config > Fijos y Servicios`.
+  - El botón `Nuevo gasto` se reemplaza por **`Reabrir mes`** (con `ConfirmDialog` de confirmación → `PATCH /api/periodos/:periodo` con `{ cerrado: false }`), además de mostrar un banner de solo lectura en `Dashboard` y `Pendientes`.
+- **Modales seguros ante selección de texto (`useModalA11y`):** Todos los modales cierran al hacer clic en el backdrop únicamente si el gesto comenzó y terminó sobre el backdrop (`backdropProps`), evitando cierres accidentales al arrastrar texto hacia afuera.
 - **Configuración (`Config`):**
   - Tabs ordenadas por frecuencia de uso: `Fijos y Servicios` (default), `Suscripciones`, `Carga rápida`, `Categorías`, `Formas de pago`, `Tarjetas`, `Períodos y Export`.
   - Todas las ediciones de entidades en `Config` abren un **`EditModal`** dedicado (en lugar de formularios inline).
@@ -108,7 +113,7 @@ El dashboard se calcula en tiempo real (`calcularDashboard` en `src/domain/presu
   - `Cuartos restantes`: en el mes en curso, cantidad de cuartos desde el cuarto actual inclusive hasta Q4 (`1` a `4`, nunca `0`, badge compacto `NQ` en UI). En un mes futuro es `4`; en un mes pasado o `cerrado = true` es `1` (muestra el saldo final sin dividir).
   - `Saldo por cuarto restante` = `Math.round(Saldo utilizable total / Cuartos restantes)`.
   - **Comparativa de gasto en Variables por cuarto:** gasto real en `variable` ejecutado agrupado en Q1–Q4 vs `presupuesto_semanal_centavos` (editable por período, default `$200.000` / `20_000_000` centavos).
-- **Bloques del Dashboard (separación visual sobre la entidad `Gasto`):**
+- **Bloques del Dashboard (separación visual sobre la entidad `Gasto`):** Todos los bloques arrancan **abiertos por defecto** (con botón `Colapsar todos / Expandir todos`), renderizados a ancho completo en tabla con columnas (`Fecha`, `Descripción`, `Categoría`, `Forma de pago`, `Monto`, `Acciones`) en desktop y en lista compacta apilada en móvil:
   1. **Variables** (`variable`, `ejecutado`)
   2. **Fijos impactados** (`fijo`, `ejecutado`)
   3. **Únicos** (`unico`, `ejecutado`)
@@ -134,7 +139,7 @@ Al crear el período `YYYY-MM` siguiente (`NewMonthModal` + `GET /api/periodos/:
 |---|---|
 | `src/domain/presupuesto.ts` | Cuartos Q1–Q4 (timezone Argentina), `MAX_MONTO_CENTAVOS`, saldo utilizable, saldo teórico, bloques del dashboard, suscripciones del mes y error de conciliación. |
 | `src/domain/recurrencia.ts` | Generador de pendientes (`semanal`, `mensual`, `cantidad_fija`) desde el maestro de fijos y servicios. |
-| `src/server/routes/gastos.ts` | Endpoints Hono para CRUD de gastos, invariantes de tarjeta/cuotas, `pagar` individual y `pagar-tarjetas-lote`. |
+| `src/server/routes/gastos.ts` | Endpoints Hono para CRUD de gastos, invariantes de tarjeta/cuotas, `pagar` individual, `pagar-tarjetas-lote` y `DELETE /pendientes` masivo por período. |
 | `src/server/routes/periodos.ts` | Endpoints Hono para períodos, dashboard consolidado, saldos reales, preview/inicio atómico de mes y preview/generación de pendientes faltantes. |
 | `src/server/routes/config.ts` | Endpoints Hono para ABM de tarjetas (con soft-delete), maestro, suscripciones, categorías, formas de pago (con precarga automática), templates de carga rápida y exportación `.json`/`.csv`. |
 | `src/client/pages/Dashboard.tsx` | Vista principal con indicadores, cuartos Q1–Q4, conciliación de saldos reales, suscripciones del mes y bloques de gastos. |
