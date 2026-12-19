@@ -19,13 +19,14 @@ Mantiene `specs/spec-*.md` consistente, estandarizado y sincronizado con el cód
 
 ## Estados y flujo (`status:`)
 
-Flujo habitual: `inbox/` → `draft` → `active` → `deprecated` (y opcionalmente mover a `specs/archive/`). No existe estado `done`: una spec implementada permanece `active` porque es documentación viva.
+Flujo habitual: `inbox/` → `draft` → `active` → `deprecated` (y opcionalmente mover a `specs/archive/`). Para lotes temporales (auditorías, bug fixes): `draft` → `archived` al moverse a `specs/archive/`. No existe estado `done`: una spec de subsistema implementada permanece `active` porque es documentación viva.
 
 | Estado | Significado | Cómo se edita / transiciona |
 |---|---|---|
-| `draft` | Diseño nuevo aún no implementado (o pendiente de completar). | Se crea antes de codear una feature nueva; al terminar código y tests pasa a `active`. |
+| `draft` | Diseño nuevo aún no implementado (o pendiente de completar). | Se crea antes de codear una feature nueva; al terminar código y tests pasa a `active` (o a `archived` si es un lote temporal). |
 | `active` | Implementado y vigente; fuente de verdad del subsistema. | Se edita junto con el código manteniendo `status: active` y actualizando `updated:`. |
 | `deprecated` | Feature eliminada o reemplazada por otra spec. | Se marca al retirar la feature (y puede moverse a `specs/archive/` si ya no aporta referencia). |
+| `archived` | Lote temporal cerrado (bug fixes, auditoría) ya implementado y movido a `specs/archive/`. | No se revisa ni se actualiza más; solo queda como referencia histórica (excluido de `validate-specs.mjs`). |
 
 ## Estructura de documentación
 
@@ -33,7 +34,7 @@ Flujo habitual: `inbox/` → `draft` → `active` → `deprecated` (y opcionalme
 - `specs/archive/`: planes históricos, auditorías o lotes de fixes cerrados (no se editan ni se toman como fuente de verdad).
 - `inbox/`: buzón libre de ideas crudas, notas y borradores (sin plantilla; se borran o archivan al promoverlos a una spec o descartarlos).
 
-**Specs temporales de auditoría o lotes de fixes**: pueden vivir en `specs/` como `status: draft` mientras se ejecutan. Al cerrarse, absorber los cambios de comportamiento vigentes en la spec de subsistema correspondiente (`specs/spec-*.md`) y mover el archivo del lote a `specs/archive/` en lugar de pasarlo a `active`.
+**Specs temporales de auditoría o lotes de fixes**: pueden vivir en `specs/` como `status: draft` mientras se ejecutan. Al cerrarse, absorber los cambios de comportamiento vigentes en la spec de subsistema correspondiente (`specs/spec-*.md`), cambiar su estado a `status: archived` y mover el archivo a `specs/archive/` para que no se revise ni se actualice más.
 
 ## Plantilla obligatoria (`specs/spec-<tema>.md`)
 
@@ -87,7 +88,7 @@ Reglas de estilo:
 3. **Actualizar y validar**
    - Editar solo las specs afectadas, actualizando `updated: YYYY-MM-DD`, `status:` y la lista `code:`.
    - Si el cambio salió de `inbox/`, borrar o limpiar ese ítem del inbox.
-   - Si se cerró una spec temporal de auditoría o lote de fixes, reflejar los cambios resultantes en las specs de subsistema afectadas y mover el lote a `specs/archive/`.
+   - Si se cerró una spec temporal de auditoría o lote de fixes, reflejar los cambios resultantes en las specs de subsistema afectadas, pasar su frontmatter a `status: archived` y mover el lote a `specs/archive/`.
    - Ejecutar el validador [validate-specs.mjs](./scripts/validate-specs.mjs) para verificar frontmatter (`status`, `updated`, `code`) y existencia en disco de todos los paths en `code:` de todas las `specs/spec-*.md`:
      ```bash
      node .agents/skills/sync-docs/scripts/validate-specs.mjs

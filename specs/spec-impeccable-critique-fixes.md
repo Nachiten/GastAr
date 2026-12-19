@@ -4,6 +4,7 @@ updated: 2026-12-18
 code:
   - index.html
   - src/client/index.css
+  - src/client/theme.ts
   - src/client/App.tsx
   - src/client/pages/Dashboard.tsx
   - src/client/pages/Pendientes.tsx
@@ -14,6 +15,7 @@ code:
   - src/client/pages/config/TemplatesTab.tsx
   - src/client/pages/config/PeriodoExportTab.tsx
   - src/client/pages/config/SuscripcionesTab.tsx
+  - src/client/components/useModalA11y.ts
   - src/client/components/QuickAddModal.tsx
   - src/client/components/NewMonthModal.tsx
   - src/client/components/EditModal.tsx
@@ -64,27 +66,29 @@ Dump estructurado del critique `/impeccable critique` sobre `src/client` (score 
     - `aria-labelledby` (y `aria-describedby` en `ConfirmDialog`), focus trap, cierre con `Escape`, retorno de foco al cerrar y `focus-visible` consistente en todos los modales.
 11. **`F8` [P1 | H6, H8] Reducir carga cognitiva en Config (7 tabs) y Dashboard (8 bloques)** (`Config.tsx`, `Dashboard.tsx`) — ✅
     - Config: `<h1>`, indicador de período activo, `role="tablist"`/`role="tab"`/`aria-selected` y fade lateral de scroll en móvil.
-    - Dashboard: quitados los prefijos `1.`–`8.`, agregado `Expandir todos / Colapsar todos`, abiertos por defecto solo `Variables` + `Pendientes`, `aria-expanded` en acordeones, y bloque `Gastos USD tarjeta` diferenciado con borde punteado `sky` + badge `Informativo`.
+    - Dashboard: quitados los prefijos `1.`–`8.`, agregado `Expandir todos / Colapsar todos`, `aria-expanded` en acordeones, bloques renderizados en 1 columna con tabla en desktop (`GastoTable`) y bloque `Gastos USD tarjeta` diferenciado con borde punteado `sky` + badge `Informativo`. *(Nota: actualmente los 8 bloques inician abiertos por defecto en `Dashboard.tsx`.)*
 12. **`F9` [P1 | H2, H10] Clarificar `"Error de cálculo"` y jerga interna** (`Dashboard.tsx`, `Pendientes.tsx`, `MaestroTab.tsx`, `NewMonthModal.tsx`) — ✅
     - Renombrado `"Error de cálculo"` → `"Diferencia de conciliación"` con guía cuando `Reales: $ 0`. Unificado `"Maestro"`/`"plantilla"` → `"Reglas de Fijos y Servicios"`. Explicación inline de `Q1–Q4` en Dashboard.
 
+### Ítems `P2` ya absorbidos en el código
+- **`F11`** `env(safe-area-inset-bottom)` en bottom nav y FAB (`App.tsx`, `viewport-fit=cover` en `index.html`) — ✅
+- **`F16`** `<h1>` (`sr-only`) en Dashboard + contraste WCAG AA + eliminación de `.neon-glow`/`.neon-border` (`Dashboard.tsx`, `index.css`) — ✅
+- **`F21`** Filas planas con `divide-y` sin `nested-cards` (`Dashboard.tsx`) — ✅
+- **`F22`** Stack `ui-sans-serif, system-ui` limpio sin `Inter` sin cargar (`index.css`) — ✅
+
 ---
 
-## Backlog diferido (`P2 + P3`) — *Para retomar luego*
+## Backlog pendiente (`P2 + P3`)
 
-| ID | P | H | Ubicación | Qué corregir |
-|---|---|---|---|---|
-| F11 | P2 | H4, H7 | `App.tsx:365-424`, `index.html:5` | `env(safe-area-inset-bottom)` en bottom nav y FAB |
-| F12 | P2 | H6, H8 | `QuickAddModal.tsx:238-252, 294-370` | Strip de templates en 1 fila scrolleable y compactar `Fecha`/`Estado` por defecto |
-| F13 | P2 | H2, H4 | `Dashboard.tsx:237-246, 266-286` | Período cerrado: `"Saldo final del mes"` sin `"1Q"` y demover `"Iniciar nuevo mes"` si ya existe el siguiente |
-| F14 | P2 | H7 | `App.tsx`, `Dashboard.tsx`, `ConfirmDialog.tsx` | Enter/Tab avanza entre cuentas en Conciliación; atajos `/`, `Esc` en filtros, `1/2/3`; foco inicial en `Cancelar` |
-| F16 | P2 | H8, H4 | `Dashboard.tsx:218`, `index.css` | Agregar `<h1>` en Dashboard (el contraste y `.neon-glow` se pueden adelantar en Fase 2) |
-| F17 | P2 | H6, H1 | `Dashboard.tsx:310-358` | Resaltar cuarto activo (`"Actual"`) en Q1–Q4 |
-| F18 | P2 | H3, H10 | `App.tsx:194-262`, `Config.tsx` | Ayuda de 1 línea + presupuesto opcional en onboarding; pill de período activo en `Config` |
-| F21 | P2 | H8 | `Dashboard.tsx:329, 419, 517, 698` | Aplanar 49 `nested-cards` a filas planas con `divide-y` |
-| F22 | P2 | H8 | `index.css:14`, `index.html` | Cargar fuente intencional con buen soporte tabular o asumir `system-ui` limpio (quitar `Inter` sin cargar) |
-| F19 | P3 | H4, H2 | `TemplatesTab`, `QuickAddModal`, `NewMonthModal`, `Dashboard` | Unificar copy (`"Atajo rápido"`, `"Forma de pago"`, `"Presup. por cuarto"`, Title Case en badges) |
-| F20 | P3 | H8 | `Dashboard.tsx:255-305, 354, 786, 862` | En `< sm`, KPI 1 hero + KPIs 2–4 en grilla compacta; `aria-expanded` en acordeones y `role="progressbar"` en Q1–Q4 |
+| ID | P | H | Estado | Ubicación | Qué falta implementar |
+|---|---|---|---|---|---|
+| F12 | P2 | H6, H8 | Pendiente | `QuickAddModal.tsx` | Strip de templates en 1 fila scrolleable (hoy usa `flex-wrap`) y compactar `Fecha`/`Estado` por defecto |
+| F13 | P2 | H2, H4 | Pendiente | `Dashboard.tsx` | Período cerrado: mostrar `"Saldo final del mes"` sin badge `"1Q"` y demover `"Iniciar nuevo mes"` si ya existe el siguiente |
+| F14 | P2 | H7 | Parcial | `App.tsx`, `Dashboard.tsx` | Foco inicial en `Cancelar` en `ConfirmDialog` ✅; falta Enter/Tab entre cuentas en Conciliación y atajos `/`, `Esc` en filtros y `1/2/3` |
+| F17 | P2 | H6, H1 | Pendiente | `Dashboard.tsx` | Resaltar cuarto activo con badge `"Actual"` en Q1–Q4 |
+| F18 | P2 | H3, H10 | Parcial | `App.tsx` | Ayuda de 1 línea en onboarding y período activo en `Config` ✅; falta campo opcional de presupuesto por cuarto en onboarding |
+| F19 | P3 | H4, H2 | Pendiente | `TemplatesTab.tsx`, `QuickAddModal.tsx`, `Dashboard.tsx` | Unificar copy (`"Atajo rápido"` en vez de `"template"`, `"Forma de pago"` en `QuickAddModal`, Title Case en badges `est.`/`pend.`) |
+| F20 | P3 | H8 | Parcial | `Dashboard.tsx` | `aria-expanded` en acordeones ✅; falta en `< sm` KPI 1 hero + KPIs 2–4 en grilla compacta y `role="progressbar"` en Q1–Q4 |
 
 ## Archivos clave
 

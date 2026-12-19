@@ -1,5 +1,5 @@
 ---
-status: draft
+status: archived
 updated: 2026-12-18
 code:
   - src/client/components/useModalA11y.ts

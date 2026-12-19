@@ -1,5 +1,5 @@
 ---
-status: draft
+status: archived
 updated: 2026-12-18
 code:
   - src/client/format.ts
@@ -11,10 +11,12 @@ code:
   - src/client/pages/config/MaestroTab.tsx
   - src/client/pages/config/CategoriasTab.tsx
   - src/client/pages/config/FormasPagoTab.tsx
+  - src/client/pages/config/SimpleNameListTab.tsx
   - src/client/pages/config/TemplatesTab.tsx
   - src/client/components/QuickAddModal.tsx
   - src/client/components/NewMonthModal.tsx
   - src/client/components/ConfirmDialog.tsx
+  - src/server/types.ts
   - src/server/routes/periodos.ts
   - src/server/routes/gastos.ts
   - src/server/routes/config.ts
@@ -26,34 +28,36 @@ code:
 ## Resumen
 Reúne todos los bugs, problemas de usabilidad móvil/desktop, accesibilidad y duplicaciones detectados en la auditoría en vivo (`http://localhost:5173/`, viewports `1280×800` y `375×812`) y en la revisión del código del repositorio. Cada punto incluye el cambio mínimo propuesto y su criterio de verificación para poder aprobarlos y aplicarlos en bloque o por número.
 
-## Checklist de selección
+## Checklist de selección — *Completado (19/19)*
+
+> Todos los ítems de este lote fueron implementados en los commits `0269b55` y `5e71fb9`. Lote listo para mover a `specs/archive/`.
 
 ### Must fix (prioridad alta)
-- [ ] **#1** Punto decimal `.` multiplica montos por 100× en `formatMontoInput`
-- [ ] **#2** Solapamiento de fecha y monto en filas de `Pendientes` en móvil (`375×812`)
-- [ ] **#3** `QuickAddModal` sin scroll en móvil recorta el encabezado y el botón cerrar
-- [ ] **#4** FAB `+` en móvil tapa botones de borrar y el CTA de `Config > Fijos y Servicios`
-- [ ] **#5** Buscador de `Dashboard` filtra filas pero deja el subtotal sin filtrar en encabezados y tarjetas
+- [x] **#1** Punto decimal `.` multiplica montos por 100× en `formatMontoInput`
+- [x] **#2** Solapamiento de fecha y monto en filas de `Pendientes` en móvil (`375×812`)
+- [x] **#3** `QuickAddModal` sin scroll en móvil recorta el encabezado y el botón cerrar
+- [x] **#4** FAB `+` en móvil tapa botones de borrar y el CTA de `Config > Fijos y Servicios`
+- [x] **#5** Buscador de `Dashboard` filtra filas pero deja el subtotal sin filtrar en encabezados y tarjetas
 
 ### Should fix (prioridad media)
-- [ ] **#6** Cierre inconsistente con `Escape` y click afuera en modales e inputs inline
-- [ ] **#7** Accesibilidad: 36 alertas de formularios sin `id`/`htmlFor` y botones solo-icono sin `aria-label`
-- [ ] **#8** Grilla de 2 columnas en `Dashboard` (desktop) estira bloques vacíos a la altura del vecino
-- [ ] **#9** Monto del encabezado de bloque en `Dashboard` se parte en 2 líneas en móvil (`$` / número)
-- [ ] **#10** Badges muestran enums crudos de DB (`tarjeta_usd`, `fijo`, `servicio`) en vez de etiquetas legibles
-- [ ] **#11** `NewMonthModal` sin scroll interno en triage, sin acciones masivas y con checkbox redundante si ya está cerrado
-- [ ] **#12** Duplicación de código: `preview-generar-pendientes` / `generar-pendientes` y `CategoriasTab` / `FormasPagoTab`
+- [x] **#6** Cierre inconsistente con `Escape` y click afuera en modales e inputs inline
+- [x] **#7** Accesibilidad: 36 alertas de formularios sin `id`/`htmlFor` y botones solo-icono sin `aria-label`
+- [x] **#8** Grilla de 2 columnas en `Dashboard` (desktop) estira bloques vacíos a la altura del vecino *(superado: bloques apilados en 1 columna con tabla en desktop)*
+- [x] **#9** Monto del encabezado de bloque en `Dashboard` se parte en 2 líneas en móvil (`$` / número)
+- [x] **#10** Badges muestran enums crudos de DB (`tarjeta_usd`, `fijo`, `servicio`) en vez de etiquetas legibles
+- [x] **#11** `NewMonthModal` sin scroll interno en triage, sin acciones masivas y con checkbox redundante si ya está cerrado
+- [x] **#12** Duplicación de código: `preview-generar-pendientes` / `generar-pendientes` y `CategoriasTab` / `FormasPagoTab`
 
 ### Nice to have (mejoras de UX y pulido)
-- [ ] **#13** Resetear scroll a `y=0` al cambiar de tab (`Dashboard` / `Pendientes` / `Config`)
-- [ ] **#14** Sub-tabs de `Config` en fila scrolleable horizontal en móvil en vez de 4 renglones
-- [ ] **#15** Limpiar error de validación al editar en `QuickAddModal` y limpiar `setTimeout` de `notice` en `Config`
-- [ ] **#16** Mostrar período actual en `Pendientes`, agregar buscador en `Pendientes` y botón `×` en filtro de `Dashboard`
+- [x] **#13** Resetear scroll a `y=0` al cambiar de tab (`Dashboard` / `Pendientes` / `Config`)
+- [x] **#14** Sub-tabs de `Config` en fila scrolleable horizontal en móvil en vez de 4 renglones
+- [x] **#15** Limpiar error de validación al editar en `QuickAddModal` y limpiar `setTimeout` de `notice` en `Config`
+- [x] **#16** Mostrar período actual en `Pendientes`, agregar buscador en `Pendientes` y botón `×` en filtro de `Dashboard`
 
 ### Menores (opcionales)
-- [ ] **#17** `batchFormaPago` en `Pendientes` inicializado en `'Santander'` hardcoded
-- [ ] **#18** `montoCentavosSchema` y `periodoRegex` repetidos en 3 rutas del server
-- [ ] **#19** Scrollbar clara nativa en Windows dentro de modales oscuros
+- [x] **#17** `batchFormaPago` en `Pendientes` inicializado en `'Santander'` hardcoded
+- [x] **#18** `montoCentavosSchema` y `periodoRegex` repetidos en 3 rutas del server
+- [x] **#19** Scrollbar clara nativa en Windows dentro de modales oscuros
 
 ---
 
