@@ -7,10 +7,12 @@
     "dev": "vite",
     "build": "vite build",
     "deploy": "vite build && wrangler deploy",
+    "deploy:test": "node -e \"const { execSync } = require('node:child_process'); execSync('npx vite build && npx wrangler deploy --env test', { stdio: 'inherit', env: { ...process.env, CLOUDFLARE_ENV: 'test' } })\"",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
-    "db:migrate:local": "wrangler d1 migrations apply gastar-db --local"
+    "db:migrate:local": "wrangler d1 migrations apply gastar-db --local",
+    "db:migrate:test": "wrangler d1 migrations apply gastar-db-test --remote --env test"
   },
   "dependencies": {
     "@hono/zod-validator": "^0.4.3",

@@ -3,6 +3,7 @@
   "name": "gastar",
   "main": "./src/server/index.ts",
   "compatibility_date": "2025-12-01",
+  "preview_urls": false,
   "assets": {
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
@@ -14,5 +15,19 @@
       "database_id": "00000000-0000-0000-0000-000000000000",
       "migrations_dir": "src/db/migrations"
     }
-  ]
+  ],
+  "env": {
+    "test": {
+      "name": "gastar-test",
+      "preview_urls": false,
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "gastar-db-test",
+          "database_id": "00000000-0000-0000-0000-000000000000",
+          "migrations_dir": "src/db/migrations"
+        }
+      ]
+    }
+  }
 }

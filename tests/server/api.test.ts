@@ -1172,4 +1172,172 @@ describe('API Hono + D1 (integración)', () => {
       expect(bobDic.gastos).toHaveLength(1);
     });
   });
+
+  describe('Hardening de seguridad (CSRF, headers, períodos cerrados y triage)', () => {
+    it('bloquea mutaciones cross-site (CSRF) y envía security headers', async () => {
+      const env = envFor('nacho@test.com');
+
+      const healthRes = await req('/api/health', { env });
+      expect(healthRes.status).toBe(200);
+      expect(healthRes.headers.get('X-Content-Type-Options')).toBe('nosniff');
+      expect(healthRes.headers.get('X-Frame-Options')).toBe('DENY');
+      expect(healthRes.headers.get('Referrer-Policy')).toBe('no-referrer');
+
+      const crossSiteRes = await app.request(
+        'http://localhost/api/periodos',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Sec-Fetch-Site': 'cross-site',
+          },
+          body: JSON.stringify({ periodo: '2026-12', saldoInicialCentavos: 0, sueldoCentavos: 0 }),
+        },
+        env,
+      );
+      expect(crossSiteRes.status).toBe(403);
+
+      const badOriginRes = await app.request(
+        'http://localhost/api/periodos',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Origin: 'https://evil.example',
+          },
+          body: JSON.stringify({ periodo: '2026-12', saldoInicialCentavos: 0, sueldoCentavos: 0 }),
+        },
+        env,
+      );
+      expect(badOriginRes.status).toBe(403);
+    });
+
+    it('rechaza con 409 escrituras sobre un período cerrado y permite reabrirlo', async () => {
+      const env = envFor('nacho@test.com');
+      await req('/api/periodos', {
+        method: 'POST',
+        env,
+        body: { periodo: '2026-12', saldoInicialCentavos: 0, sueldoCentavos: 100_000_00 },
+      });
+
+      const creado = (
+        (await (
+          await req('/api/gastos', {
+            method: 'POST',
+            env,
+            body: {
+              periodo: '2026-12',
+              precioCentavos: 5_000_00,
+              descripcion: 'Café',
+              tipo: 'variable',
+              estado: 'pendiente',
+            },
+          })
+        ).json()) as { gasto: { id: number } }
+      ).gasto;
+
+      // Cerrar período
+      const closeRes = await req('/api/periodos/2026-12', {
+        method: 'PATCH',
+        env,
+        body: { cerrado: true },
+      });
+      expect(closeRes.status).toBe(200);
+
+      // Todas las escrituras deben responder 409
+      expect(
+        (
+          await req('/api/gastos', {
+            method: 'POST',
+            env,
+            body: { periodo: '2026-12', precioCentavos: 1_000_00, descripcion: 'Bloqueado' },
+          })
+        ).status,
+      ).toBe(409);
+
+      expect(
+        (
+          await req(`/api/gastos/${creado.id}/pagar`, {
+            method: 'POST',
+            env,
+            body: {},
+          })
+        ).status,
+      ).toBe(409);
+
+      expect(
+        (
+          await req('/api/periodos/2026-12/saldos-reales', {
+            method: 'PUT',
+            env,
+            body: { cuenta: 'MP', montoCentavos: 10_000_00 },
+          })
+        ).status,
+      ).toBe(409);
+
+      expect(
+        (
+          await req('/api/periodos/2026-12/generar-pendientes', {
+            method: 'POST',
+            env,
+          })
+        ).status,
+      ).toBe(409);
+
+      // Reabrir permite volver a escribir
+      const reopenRes = await req('/api/periodos/2026-12', {
+        method: 'PATCH',
+        env,
+        body: { cerrado: false },
+      });
+      expect(reopenRes.status).toBe(200);
+      expect(
+        (
+          await req(`/api/gastos/${creado.id}/pagar`, {
+            method: 'POST',
+            env,
+            body: {},
+          })
+        ).status,
+      ).toBe(200);
+    });
+
+    it('rechaza gastoId duplicado en triage de iniciar-siguiente con 400', async () => {
+      const env = envFor('nacho@test.com');
+      await req('/api/periodos', {
+        method: 'POST',
+        env,
+        body: { periodo: '2026-12', saldoInicialCentavos: 0, sueldoCentavos: 100_000_00 },
+      });
+      const pend = (
+        (await (
+          await req('/api/gastos', {
+            method: 'POST',
+            env,
+            body: {
+              periodo: '2026-12',
+              precioCentavos: 5_000_00,
+              descripcion: 'Pendiente dup',
+              tipo: 'unico',
+              estado: 'pendiente',
+            },
+          })
+        ).json()) as { gasto: { id: number } }
+      ).gasto;
+
+      const res = await req('/api/periodos/2026-12/iniciar-siguiente', {
+        method: 'POST',
+        env,
+        body: {
+          saldoInicialCentavos: 0,
+          sueldoCentavos: 100_000_00,
+          triage: [
+            { gastoId: pend.id, accion: 'arrastrar' },
+            { gastoId: pend.id, accion: 'descartar' },
+          ],
+        },
+      });
+      expect(res.status).toBe(400);
+    });
+  });
 });

@@ -90,6 +90,7 @@ const iniciarSiguienteSchema = z.object({
         accion: z.enum(['arrastrar', 'descartar']),
       }),
     )
+    .max(500)
     .default([]),
   ajustesMaestro: z
     .array(
@@ -98,8 +99,14 @@ const iniciarSiguienteSchema = z.object({
         montoCentavos: montoCentavosSchema,
       }),
     )
+    .max(200)
     .default([]),
 });
+
+function isUniqueConstraintError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  return /UNIQUE constraint failed|PRIMARY KEY constraint failed/i.test(err.message);
+}
 
 export const periodosRoute = new Hono<AppEnv>()
   .get('/', async (c) => {
@@ -132,20 +139,27 @@ export const periodosRoute = new Hono<AppEnv>()
       return c.json({ error: `El período ${body.periodo} ya existe` }, 409);
     }
 
-    const [creado] = await db
-      .insert(periodos)
-      .values({
-        userEmail,
-        periodo: body.periodo,
-        saldoInicialCentavos: body.saldoInicialCentavos,
-        sueldoCentavos: body.sueldoCentavos,
-        presupuestoSemanalCentavos:
-          body.presupuestoSemanalCentavos ?? DEFAULT_PRESUPUESTO_SEMANAL_CENTAVOS,
-        cerrado: false,
-      })
-      .returning();
+    try {
+      const [creado] = await db
+        .insert(periodos)
+        .values({
+          userEmail,
+          periodo: body.periodo,
+          saldoInicialCentavos: body.saldoInicialCentavos,
+          sueldoCentavos: body.sueldoCentavos,
+          presupuestoSemanalCentavos:
+            body.presupuestoSemanalCentavos ?? DEFAULT_PRESUPUESTO_SEMANAL_CENTAVOS,
+          cerrado: false,
+        })
+        .returning();
 
-    return c.json({ periodo: creado }, 201);
+      return c.json({ periodo: creado }, 201);
+    } catch (err) {
+      if (isUniqueConstraintError(err)) {
+        return c.json({ error: `El período ${body.periodo} ya existe` }, 409);
+      }
+      throw err;
+    }
   })
   .get('/:periodo/dashboard', async (c) => {
     const db = c.get('db');
@@ -286,12 +300,15 @@ export const periodosRoute = new Hono<AppEnv>()
     const body = c.req.valid('json');
 
     const periodoRow = await db
-      .select({ periodo: periodos.periodo })
+      .select({ periodo: periodos.periodo, cerrado: periodos.cerrado })
       .from(periodos)
       .where(and(eq(periodos.userEmail, userEmail), eq(periodos.periodo, periodoParam)))
       .get();
     if (!periodoRow) {
       return c.json({ error: 'Período no encontrado' }, 404);
+    }
+    if (periodoRow.cerrado) {
+      return c.json({ error: `El período ${periodoParam} está cerrado` }, 409);
     }
 
     const [upserted] = await db
@@ -320,6 +337,15 @@ export const periodosRoute = new Hono<AppEnv>()
     const id = Number(c.req.param('id'));
     if (!Number.isInteger(id) || id <= 0) {
       return c.json({ error: 'ID inválido' }, 400);
+    }
+
+    const periodoRow = await db
+      .select({ cerrado: periodos.cerrado })
+      .from(periodos)
+      .where(and(eq(periodos.userEmail, userEmail), eq(periodos.periodo, periodoParam)))
+      .get();
+    if (periodoRow?.cerrado) {
+      return c.json({ error: `El período ${periodoParam} está cerrado` }, 409);
     }
 
     const [deleted] = await db
@@ -476,7 +502,15 @@ export const periodosRoute = new Hono<AppEnv>()
           ),
         );
       const validIds = new Set(pendientesReales.map((p) => p.id));
+      const seenIds = new Set<number>();
       for (const item of body.triage) {
+        if (seenIds.has(item.gastoId)) {
+          return c.json(
+            { error: `El gasto pendiente #${item.gastoId} está duplicado en triage` },
+            400,
+          );
+        }
+        seenIds.add(item.gastoId);
         if (!validIds.has(item.gastoId)) {
           return c.json(
             { error: `El gasto pendiente #${item.gastoId} no pertenece al período ${periodoParam}` },
@@ -604,7 +638,14 @@ export const periodosRoute = new Hono<AppEnv>()
       );
     }
 
-    await db.batch(statements as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
+    try {
+      await db.batch(statements as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
+    } catch (err) {
+      if (isUniqueConstraintError(err)) {
+        return c.json({ error: `El período ${periodoSig} ya existe` }, 409);
+      }
+      throw err;
+    }
 
     return c.json(
       {
@@ -652,12 +693,15 @@ export const periodosRoute = new Hono<AppEnv>()
     }
 
     const periodoRow = await db
-      .select({ periodo: periodos.periodo })
+      .select({ periodo: periodos.periodo, cerrado: periodos.cerrado })
       .from(periodos)
       .where(and(eq(periodos.userEmail, userEmail), eq(periodos.periodo, periodoParam)))
       .get();
     if (!periodoRow) {
       return c.json({ error: 'Período no encontrado' }, 404);
+    }
+    if (periodoRow.cerrado) {
+      return c.json({ error: `El período ${periodoParam} está cerrado` }, 409);
     }
 
     const resultado = await calcularPendientesFaltantes(db, userEmail, periodoParam);

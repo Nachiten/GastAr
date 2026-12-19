@@ -93,7 +93,10 @@ export const gastosRoute = new Hono<AppEnv>()
     const tipoParam = c.req.query('tipo');
 
     const conditions = [eq(gastos.userEmail, userEmail)];
-    if (periodoParam && periodoRegex.test(periodoParam)) {
+    if (periodoParam !== undefined) {
+      if (!periodoRegex.test(periodoParam)) {
+        return c.json({ error: 'Período inválido (YYYY-MM)' }, 400);
+      }
       conditions.push(eq(gastos.periodo, periodoParam));
     }
     if (estadoParam === 'pendiente' || estadoParam === 'ejecutado') {
@@ -127,12 +130,15 @@ export const gastosRoute = new Hono<AppEnv>()
     }
 
     const periodoRow = await db
-      .select({ periodo: periodos.periodo })
+      .select({ periodo: periodos.periodo, cerrado: periodos.cerrado })
       .from(periodos)
       .where(and(eq(periodos.userEmail, userEmail), eq(periodos.periodo, body.periodo)))
       .get();
     if (!periodoRow) {
       return c.json({ error: `El período ${body.periodo} no existe` }, 404);
+    }
+    if (periodoRow.cerrado) {
+      return c.json({ error: `El período ${body.periodo} está cerrado` }, 409);
     }
 
     if (body.tarjetaId !== null) {
@@ -192,6 +198,15 @@ export const gastosRoute = new Hono<AppEnv>()
       return c.json({ error: 'Gasto no encontrado' }, 404);
     }
 
+    const periodoOrigen = await db
+      .select({ cerrado: periodos.cerrado })
+      .from(periodos)
+      .where(and(eq(periodos.userEmail, userEmail), eq(periodos.periodo, existente.periodo)))
+      .get();
+    if (periodoOrigen?.cerrado) {
+      return c.json({ error: `El período ${existente.periodo} está cerrado` }, 409);
+    }
+
     const mergedTipo = body.tipo ?? existente.tipo;
     const mergedTarjetaId = body.tarjetaId !== undefined ? body.tarjetaId : existente.tarjetaId;
     const mergedCuotaActual =
@@ -211,12 +226,15 @@ export const gastosRoute = new Hono<AppEnv>()
 
     if (body.periodo && body.periodo !== existente.periodo) {
       const periodoRow = await db
-        .select({ periodo: periodos.periodo })
+        .select({ periodo: periodos.periodo, cerrado: periodos.cerrado })
         .from(periodos)
         .where(and(eq(periodos.userEmail, userEmail), eq(periodos.periodo, body.periodo)))
         .get();
       if (!periodoRow) {
         return c.json({ error: `El período ${body.periodo} no existe` }, 404);
+      }
+      if (periodoRow.cerrado) {
+        return c.json({ error: `El período ${body.periodo} está cerrado` }, 409);
       }
     }
 
@@ -264,6 +282,15 @@ export const gastosRoute = new Hono<AppEnv>()
       return c.json({ error: 'Gasto no encontrado' }, 404);
     }
 
+    const periodoRow = await db
+      .select({ cerrado: periodos.cerrado })
+      .from(periodos)
+      .where(and(eq(periodos.userEmail, userEmail), eq(periodos.periodo, existente.periodo)))
+      .get();
+    if (periodoRow?.cerrado) {
+      return c.json({ error: `El período ${existente.periodo} está cerrado` }, 409);
+    }
+
     const [actualizado] = await db
       .update(gastos)
       .set({
@@ -282,6 +309,15 @@ export const gastosRoute = new Hono<AppEnv>()
     const db = c.get('db');
     const userEmail = c.get('userEmail');
     const body = c.req.valid('json');
+
+    const periodoRow = await db
+      .select({ cerrado: periodos.cerrado })
+      .from(periodos)
+      .where(and(eq(periodos.userEmail, userEmail), eq(periodos.periodo, body.periodo)))
+      .get();
+    if (periodoRow?.cerrado) {
+      return c.json({ error: `El período ${body.periodo} está cerrado` }, 409);
+    }
 
     const conditions = [
       eq(gastos.userEmail, userEmail),
@@ -318,6 +354,15 @@ export const gastosRoute = new Hono<AppEnv>()
       return c.json({ error: 'Período inválido (YYYY-MM)' }, 400);
     }
 
+    const periodoRow = await db
+      .select({ cerrado: periodos.cerrado })
+      .from(periodos)
+      .where(and(eq(periodos.userEmail, userEmail), eq(periodos.periodo, periodoParam)))
+      .get();
+    if (periodoRow?.cerrado) {
+      return c.json({ error: `El período ${periodoParam} está cerrado` }, 409);
+    }
+
     const deleted = await db
       .delete(gastos)
       .where(
@@ -339,13 +384,24 @@ export const gastosRoute = new Hono<AppEnv>()
       return c.json({ error: 'ID inválido' }, 400);
     }
 
-    const [deleted] = await db
-      .delete(gastos)
+    const existente = await db
+      .select({ id: gastos.id, periodo: gastos.periodo })
+      .from(gastos)
       .where(and(eq(gastos.id, id), eq(gastos.userEmail, userEmail)))
-      .returning();
-
-    if (!deleted) {
+      .get();
+    if (!existente) {
       return c.json({ error: 'Gasto no encontrado' }, 404);
     }
+
+    const periodoRow = await db
+      .select({ cerrado: periodos.cerrado })
+      .from(periodos)
+      .where(and(eq(periodos.userEmail, userEmail), eq(periodos.periodo, existente.periodo)))
+      .get();
+    if (periodoRow?.cerrado) {
+      return c.json({ error: `El período ${existente.periodo} está cerrado` }, 409);
+    }
+
+    await db.delete(gastos).where(and(eq(gastos.id, id), eq(gastos.userEmail, userEmail)));
     return c.json({ deletedId: id });
   });

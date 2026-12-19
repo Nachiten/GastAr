@@ -467,17 +467,32 @@ export function App() {
         {error && (
           <div
             role="alert"
-            className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-red-500/35 bg-red-500/10 px-4 py-2.5 text-sm text-red-300"
+            className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-500/35 bg-red-500/10 px-4 py-2.5 text-sm text-red-300"
           >
-            <span>{error}</span>
-            <button
-              type="button"
-              onClick={() => setError(null)}
-              aria-label="Cerrar error"
-              className="inline-flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-lg text-red-300 hover:bg-red-500/15"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            <span>
+              {/failed to fetch|load failed|no autenticado|token de cloudflare/i.test(error)
+                ? 'Tu sesión expiró o se perdió la conexión. Recargá para volver a ingresar.'
+                : error}
+            </span>
+            <div className="flex shrink-0 items-center gap-2">
+              {/failed to fetch|load failed|no autenticado|token de cloudflare/i.test(error) && (
+                <button
+                  type="button"
+                  onClick={() => window.location.reload()}
+                  className="btn-secondary-cta inline-flex min-h-9 items-center rounded-lg border px-3 py-1 text-xs font-semibold"
+                >
+                  Recargar sesión
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setError(null)}
+                aria-label="Cerrar error"
+                className="inline-flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-lg text-red-300 hover:bg-red-500/15"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           </div>
         )}
 

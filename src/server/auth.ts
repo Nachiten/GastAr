@@ -11,10 +11,12 @@ interface JwkKey extends JsonWebKey {
 interface CachedJwks {
   keys: JwkKey[];
   expiresAt: number;
+  lastForceRefreshAt: number;
 }
 
 const jwksCache = new Map<string, CachedJwks>();
 const JWKS_TTL_MS = 5 * 60 * 1000;
+const JWKS_REFRESH_COOLDOWN_MS = 30 * 1000;
 
 function base64UrlDecode(input: string): Uint8Array {
   const padded = input.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(input.length / 4) * 4, '=');
@@ -34,8 +36,14 @@ function decodeJsonPart<T>(part: string): T {
 async function getJwks(teamDomain: string, forceRefresh = false): Promise<JwkKey[]> {
   const now = Date.now();
   const cached = jwksCache.get(teamDomain);
-  if (!forceRefresh && cached && cached.expiresAt > now) {
-    return cached.keys;
+  if (cached) {
+    if (!forceRefresh && cached.expiresAt > now) {
+      return cached.keys;
+    }
+    // Permite 1 refresh inmediato ante rotación de kid, pero frena spam continuo de kids inválidos
+    if (forceRefresh && now - cached.lastForceRefreshAt < JWKS_REFRESH_COOLDOWN_MS) {
+      return cached.keys;
+    }
   }
 
   const normalizedDomain = teamDomain.replace(/^https?:\/\//, '').replace(/\/+$/, '');
@@ -45,7 +53,11 @@ async function getJwks(teamDomain: string, forceRefresh = false): Promise<JwkKey
   }
   const data = (await res.json()) as { keys?: JwkKey[] };
   const keys = data.keys ?? [];
-  jwksCache.set(teamDomain, { keys, expiresAt: now + JWKS_TTL_MS });
+  jwksCache.set(teamDomain, {
+    keys,
+    expiresAt: now + JWKS_TTL_MS,
+    lastForceRefreshAt: forceRefresh ? now : (cached?.lastForceRefreshAt ?? 0),
+  });
   return keys;
 }
 
@@ -60,6 +72,9 @@ export async function verifyCloudflareAccessJwt(
   }
   const [headerB64, payloadB64, sigB64] = parts as [string, string, string];
   const header = decodeJsonPart<{ kid?: string; alg?: string }>(headerB64);
+  if (header.alg !== 'RS256') {
+    throw new Error('Algoritmo JWT inválido');
+  }
   const payload = decodeJsonPart<{
     email?: string;
     aud?: string | string[];
