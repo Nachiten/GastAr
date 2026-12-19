@@ -1,6 +1,6 @@
 ---
 status: active
-updated: 2026-12-17
+updated: 2026-12-18
 code:
   - wrangler.jsonc
   - vite.config.ts
@@ -49,12 +49,13 @@ Define la infraestructura exacta, el stack técnico, el esquema de base de datos
 src/
   client/               # Frontend SPA/PWA (Vite + React 19 + TypeScript + Tailwind v4)
     main.tsx
-    App.tsx             # Shell principal (Dashboard, Pendientes, Config) + atajo N + onboarding
+    App.tsx             # Shell principal (Dashboard, Movimientos, Pendientes, Config) + atajo N + onboarding
     api.ts              # Cliente RPC tipado (Hono hc) contra /api/*
     format.ts           # Parseo/formateo de montos ARS/USD, fechas y etiquetas
     index.css           # Estilos globales y tema oscuro
     pages/
       Dashboard.tsx
+      Movimientos.tsx
       Pendientes.tsx
       Config.tsx
       config/           # MaestroTab, SuscripcionesTab, TemplatesTab, CategoriasTab, FormasPagoTab, TarjetasTab, PeriodoExportTab
@@ -122,7 +123,7 @@ tests/
 | `src/server/auth.ts` | Verificación RS256 de JWT Cloudflare Access, caché JWKS, allowlist `ALLOWED_EMAILS` y bypass local restringido. |
 | `src/server/types.ts` | Definición de `AppEnv` (bindings D1, env vars de auth y variables de contexto). |
 | `src/client/api.ts` | Cliente RPC tipado (`hc<AppType>`) y helper `readJsonOrThrow` para consumir `/api/*` desde React. |
-| `src/client/App.tsx` | Shell SPA, navegación Dashboard/Pendientes/Config, onboarding inicial, atajo de teclado `N` y modales globales. |
+| `src/client/App.tsx` | Shell SPA, navegación Dashboard/Movimientos/Pendientes/Config, onboarding inicial, atajo de teclado `N` y modales globales. |
 | `src/client/format.ts` | Formateo y parseo de montos ARS/USD (con tope de 11 dígitos), fechas y nombres de período. |
 | `public/manifest.json` | Manifiesto PWA para instalación en móvil. |
 | `public/sw.js` | Service Worker mínimo para instalabilidad PWA. |

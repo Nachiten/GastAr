@@ -3,29 +3,18 @@ import {
   AlertTriangle,
   CalendarPlus,
   Check,
-  ChevronDown,
-  ChevronRight,
-  CreditCard,
   Lock,
   LockOpen,
-  Pencil,
   Repeat,
   Scale,
-  Search,
   Trash2,
   X,
 } from 'lucide-react';
-import type {
-  DashboardCalculado,
-  DesgloseTarjeta,
-  GastoInput,
-} from '../../domain/presupuesto';
-import type { ToastOptions } from '../App';
+import type { DashboardCalculado } from '../../domain/presupuesto';
 import { client, readJsonOrThrow } from '../api';
 import {
   centavosAInput,
   formatArs,
-  formatFechaCorta,
   formatMontoInput,
   formatPeriodoLabel,
   formatUsd,
@@ -57,9 +46,7 @@ interface DashboardProps {
   dashboard: DashboardCalculado;
   saldosReales: SaldoRealRow[];
   formasPago: Array<{ id: number; nombre: string }>;
-  onEditGasto: (gasto: GastoInput) => void;
   onRefresh: () => void;
-  onShowToast?: (opts: ToastOptions) => void;
 }
 
 export function Dashboard({
@@ -72,38 +59,8 @@ export function Dashboard({
   dashboard,
   saldosReales,
   formasPago,
-  onEditGasto,
   onRefresh,
-  onShowToast,
 }: DashboardProps) {
-  const [filtro, setFiltro] = useState('');
-  const [abiertos, setAbiertos] = useState<Record<string, boolean>>({
-    variables: true,
-    pendientes: true,
-    fijosImpactados: true,
-    unicos: true,
-    servicios: true,
-    tarjetasTerceros: true,
-    tarjetasPropias: true,
-    gastosUsdTarjeta: true,
-  });
-
-  const allBloquesOpen = Object.values(abiertos).every(Boolean);
-
-  function toggleAllBloques() {
-    const next = !allBloquesOpen;
-    setAbiertos({
-      variables: next,
-      pendientes: next,
-      fijosImpactados: next,
-      unicos: next,
-      servicios: next,
-      tarjetasTerceros: next,
-      tarjetasPropias: next,
-      gastosUsdTarjeta: next,
-    });
-  }
-
   // Conciliación inline
   const [editingCuenta, setEditingCuenta] = useState<string | null>(null);
   const [editingMonto, setEditingMonto] = useState('');
@@ -117,21 +74,6 @@ export function Dashboard({
   } | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const filtroLower = filtro.trim().toLowerCase();
-
-  function matchesFiltro(g: GastoInput): boolean {
-    if (!filtroLower) return true;
-    return (
-      g.descripcion.toLowerCase().includes(filtroLower) ||
-      g.categoria.toLowerCase().includes(filtroLower) ||
-      g.formaPago.toLowerCase().includes(filtroLower)
-    );
-  }
-
-  function toggleBloque(key: string) {
-    setAbiertos((prev) => ({ ...prev, [key]: !prev[key] }));
-  }
 
   const cuentasConciliacion = useMemo(() => {
     const byCuenta = new Map(saldosReales.map((s) => [s.cuenta.toLowerCase(), s]));
@@ -190,47 +132,6 @@ export function Dashboard({
     } finally {
       setSavingSaldo(false);
     }
-  }
-
-  async function handleQuickPay(gasto: GastoInput) {
-    setError(null);
-    try {
-      const res = await client.api.gastos[':id'].pagar.$post({
-        param: { id: String(gasto.id) },
-        json: {},
-      });
-      await readJsonOrThrow(res);
-      onRefresh();
-      onShowToast?.({
-        message: `"${gasto.descripcion}" marcado como pagado`,
-        onUndo: async () => {
-          const revert = await client.api.gastos[':id'].$patch({
-            param: { id: String(gasto.id) },
-            json: { estado: 'pendiente' },
-          });
-          await readJsonOrThrow(revert);
-          onRefresh();
-        },
-      });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo marcar como pagado');
-    }
-  }
-
-  function askDeleteGasto(gasto: GastoInput) {
-    setConfirmDelete({
-      title: 'Eliminar gasto',
-      description: `¿Seguro que querés eliminar "${gasto.descripcion}" (${
-        gasto.tipo === 'tarjeta_usd' ? formatUsd(gasto.precioCentavos) : formatArs(gasto.precioCentavos)
-      })? Esta acción no se puede deshacer.`,
-      onConfirm: async () => {
-        const res = await client.api.gastos[':id'].$delete({
-          param: { id: String(gasto.id) },
-        });
-        await readJsonOrThrow(res);
-        onRefresh();
-      },
-    });
   }
 
   function askDeleteSaldo(saldo: SaldoRealRow) {
@@ -321,39 +222,50 @@ export function Dashboard({
 
       {/* KPIs principales */}
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="app-surface-hero rounded-2xl border p-4">
-          <p className="text-xs font-medium uppercase tracking-wider text-zinc-400">
-            Saldo utilizable total
+        <div
+          className={`rounded-2xl border p-4 ${
+            dashboard.saldoPorCuartoRestanteCentavos < 0
+              ? 'kpi-card-primary-neg'
+              : 'kpi-card-primary-pos'
+          }`}
+        >
+          <p className="text-xs font-semibold uppercase tracking-wider text-zinc-100">
+            Saldo por Q restante
           </p>
           <p
-            className={`mt-2 text-2xl font-bold tracking-tight tabular-nums ${
-              dashboard.saldoUtilizableTotalCentavos < 0 ? 'text-red-400' : 'text-money-positive'
-            }`}
-          >
-            {formatArs(dashboard.saldoUtilizableTotalCentavos)}
-          </p>
-          <p className="mt-1 text-xs text-zinc-400">Luego de ejecutados y pendientes ARS</p>
-        </div>
-
-        <div className="app-surface rounded-2xl border p-4">
-          <div className="flex items-start justify-between gap-2">
-            <p className="text-xs font-medium uppercase tracking-wider text-zinc-400">
-              Saldo por cuarto restante
-            </p>
-            <span className="badge-accent shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums">
-              {dashboard.cuartosRestantes}Q
-            </span>
-          </div>
-          <p
-            className={`mt-2 text-2xl font-bold tracking-tight tabular-nums ${
-              dashboard.saldoPorCuartoRestanteCentavos < 0
-                ? 'text-red-400'
-                : 'text-money-positive-secondary'
+            className={`mt-2 text-[1.75rem] leading-8 font-bold tracking-tight tabular-nums ${
+              dashboard.saldoPorCuartoRestanteCentavos < 0 ? 'text-red-400' : 'text-emerald-400'
             }`}
           >
             {formatArs(dashboard.saldoPorCuartoRestanteCentavos)}
           </p>
-          <p className="mt-1 text-xs text-zinc-400">Disponible por Q restante</p>
+          <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-zinc-300">
+            <span>{dashboard.cuartosRestantes === 1 ? 'En el' : 'Dividido en los'}</span>
+            <span className="badge-accent shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums">
+              {dashboard.cuartosRestantes}Q
+            </span>
+            <span>{dashboard.cuartosRestantes === 1 ? 'restante' : 'restantes'}</span>
+          </p>
+        </div>
+
+        <div
+          className={`rounded-2xl border p-4 ${
+            dashboard.saldoUtilizableTotalCentavos < 0
+              ? 'kpi-card-secondary-neg'
+              : 'kpi-card-secondary-pos'
+          }`}
+        >
+          <p className="text-xs font-medium uppercase tracking-wider text-zinc-300">
+            Saldo utilizable total
+          </p>
+          <p
+            className={`mt-2 text-2xl font-bold tracking-tight tabular-nums ${
+              dashboard.saldoUtilizableTotalCentavos < 0 ? 'text-red-300' : 'text-emerald-200'
+            }`}
+          >
+            {formatArs(dashboard.saldoUtilizableTotalCentavos)}
+          </p>
+          <p className="mt-1.5 text-xs text-zinc-400">Luego de ejecutados y pendientes ARS</p>
         </div>
 
         <div className="app-surface rounded-2xl border p-4">
@@ -363,7 +275,7 @@ export function Dashboard({
           <p className="mt-2 text-2xl font-bold tracking-tight text-zinc-100 tabular-nums">
             {formatArs(dashboard.ejecutadosArsCentavos)}
           </p>
-          <p className="mt-1 text-xs text-zinc-400">Excluye consumos en USD</p>
+          <p className="mt-1.5 text-xs text-zinc-400">Excluye consumos en USD</p>
         </div>
 
         <div className="app-surface rounded-2xl border p-4">
@@ -373,7 +285,7 @@ export function Dashboard({
           <p className="mt-2 text-2xl font-bold tracking-tight text-zinc-100 tabular-nums">
             {formatArs(dashboard.pendientesArsCentavos)}
           </p>
-          <p className="mt-1 text-xs text-zinc-400 tabular-nums">
+          <p className="mt-1.5 text-xs text-zinc-400 tabular-nums">
             {dashboard.bloques.pendientes.gastos.length} sin impactar
           </p>
         </div>
@@ -653,126 +565,6 @@ export function Dashboard({
         </div>
       </section>
 
-      {/* Los 8 bloques colapsables y filtrables */}
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-zinc-400">
-              Bloques del período
-            </h2>
-            <button
-              type="button"
-              onClick={toggleAllBloques}
-              className="min-h-9 rounded-lg border border-zinc-800 px-2.5 py-1 text-xs font-medium text-zinc-300 transition hover:border-zinc-700 hover:text-zinc-100"
-            >
-              {allBloquesOpen ? 'Colapsar todos' : 'Expandir todos'}
-            </button>
-          </div>
-          <div className="relative w-full sm:w-64">
-            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-zinc-400" />
-            <input
-              id="dashboard-filtro"
-              type="text"
-              aria-label="Filtrar movimientos"
-              placeholder="Filtrar movimientos..."
-              value={filtro}
-              onChange={(e) => setFiltro(e.target.value)}
-              className="app-surface w-full rounded-xl border py-2 pl-9 pr-8 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-[var(--accent-border)]"
-            />
-            {filtro && (
-              <button
-                type="button"
-                aria-label="Limpiar filtro"
-                onClick={() => setFiltro('')}
-                className="absolute right-1.5 top-1.5 inline-flex min-h-8 min-w-8 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="space-y-3">
-          <BloqueSimple
-            titulo="Variables"
-            gastos={dashboard.bloques.variables.gastos.filter(matchesFiltro)}
-            abierto={Boolean(abiertos.variables || filtroLower)}
-            cerrado={cerrado}
-            onToggle={() => toggleBloque('variables')}
-            onEdit={onEditGasto}
-            onDelete={askDeleteGasto}
-          />
-          <BloqueSimple
-            titulo="Pendientes (no impactados)"
-            gastos={dashboard.bloques.pendientes.gastos.filter(matchesFiltro)}
-            abierto={Boolean(abiertos.pendientes || filtroLower)}
-            cerrado={cerrado}
-            onToggle={() => toggleBloque('pendientes')}
-            onEdit={onEditGasto}
-            onDelete={askDeleteGasto}
-            onQuickPay={cerrado ? undefined : handleQuickPay}
-          />
-          <BloqueSimple
-            titulo="Fijos impactados"
-            gastos={dashboard.bloques.fijosImpactados.gastos.filter(matchesFiltro)}
-            abierto={Boolean(abiertos.fijosImpactados || filtroLower)}
-            cerrado={cerrado}
-            onToggle={() => toggleBloque('fijosImpactados')}
-            onEdit={onEditGasto}
-            onDelete={askDeleteGasto}
-          />
-          <BloqueSimple
-            titulo="Únicos"
-            gastos={dashboard.bloques.unicos.gastos.filter(matchesFiltro)}
-            abierto={Boolean(abiertos.unicos || filtroLower)}
-            cerrado={cerrado}
-            onToggle={() => toggleBloque('unicos')}
-            onEdit={onEditGasto}
-            onDelete={askDeleteGasto}
-          />
-          <BloqueSimple
-            titulo="Servicios"
-            gastos={dashboard.bloques.servicios.gastos.filter(matchesFiltro)}
-            abierto={Boolean(abiertos.servicios || filtroLower)}
-            cerrado={cerrado}
-            onToggle={() => toggleBloque('servicios')}
-            onEdit={onEditGasto}
-            onDelete={askDeleteGasto}
-          />
-          <BloqueTarjetas
-            titulo="Tarjetas de terceros"
-            porTarjeta={dashboard.bloques.tarjetasTerceros.porTarjeta}
-            filtroFn={matchesFiltro}
-            abierto={Boolean(abiertos.tarjetasTerceros || filtroLower)}
-            cerrado={cerrado}
-            onToggle={() => toggleBloque('tarjetasTerceros')}
-            onEdit={onEditGasto}
-            onDelete={askDeleteGasto}
-          />
-          <BloqueTarjetas
-            titulo="Tarjetas propias"
-            porTarjeta={dashboard.bloques.tarjetasPropias.porTarjeta}
-            filtroFn={matchesFiltro}
-            abierto={Boolean(abiertos.tarjetasPropias || filtroLower)}
-            cerrado={cerrado}
-            onToggle={() => toggleBloque('tarjetasPropias')}
-            onEdit={onEditGasto}
-            onDelete={askDeleteGasto}
-          />
-          <BloqueTarjetas
-            titulo="Gastos USD tarjeta"
-            porTarjeta={dashboard.bloques.gastosUsdTarjeta.porTarjeta}
-            esUsd
-            filtroFn={matchesFiltro}
-            abierto={Boolean(abiertos.gastosUsdTarjeta || filtroLower)}
-            cerrado={cerrado}
-            onToggle={() => toggleBloque('gastosUsdTarjeta')}
-            onEdit={onEditGasto}
-            onDelete={askDeleteGasto}
-          />
-        </div>
-      </section>
-
       <ConfirmDialog
         open={Boolean(confirmDelete)}
         title={confirmDelete?.title ?? ''}
@@ -794,416 +586,6 @@ export function Dashboard({
           }
         }}
       />
-    </div>
-  );
-}
-
-function GastoRow({
-  gasto,
-  esUsd = false,
-  cerrado = false,
-  onEdit,
-  onDelete,
-  onQuickPay,
-}: {
-  gasto: GastoInput;
-  esUsd?: boolean;
-  cerrado?: boolean;
-  onEdit: (g: GastoInput) => void;
-  onDelete: (g: GastoInput) => void;
-  onQuickPay?: (g: GastoInput) => void;
-}) {
-  const hasQuickPay = Boolean(!cerrado && onQuickPay && gasto.estado === 'pendiente');
-
-  return (
-    <div
-      className={`flex gap-2 px-3.5 py-2.5 text-sm transition hover:bg-zinc-900/40 ${
-        hasQuickPay
-          ? 'flex-col sm:flex-row sm:items-center sm:justify-between'
-          : 'items-center justify-between'
-      }`}
-    >
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5">
-          <p className="truncate font-medium text-zinc-100">{gasto.descripcion}</p>
-          {gasto.esEstimado && (
-            <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
-              est.
-            </span>
-          )}
-          {gasto.cuotaActual && gasto.cuotaTotal && (
-            <span className="badge-accent shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium tabular-nums">
-              {gasto.cuotaActual}/{gasto.cuotaTotal}
-            </span>
-          )}
-          {gasto.estado === 'pendiente' && !onQuickPay && (
-            <span className="shrink-0 rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-400">
-              pend.
-            </span>
-          )}
-        </div>
-        <p className="truncate text-xs text-zinc-400">
-          {formatFechaCorta(gasto.dia)} · {gasto.formaPago}
-          {gasto.categoria ? ` · ${gasto.categoria}` : ''}
-        </p>
-      </div>
-
-      <div
-        className={`flex shrink-0 items-center gap-1.5 ${
-          hasQuickPay ? 'justify-between sm:justify-end' : ''
-        }`}
-      >
-        <span
-          className={`font-semibold tabular-nums ${
-            esUsd
-              ? 'text-sky-300'
-              : gasto.precioCentavos < 0
-                ? 'text-emerald-400'
-                : 'text-zinc-100'
-          }`}
-        >
-          {esUsd ? formatUsd(gasto.precioCentavos) : formatArs(gasto.precioCentavos)}
-        </span>
-        {!cerrado && (
-          <div className="flex items-center gap-1.5">
-            {onQuickPay && gasto.estado === 'pendiente' && (
-              <button
-                type="button"
-                onClick={() => onQuickPay(gasto)}
-                className="btn-accent-soft inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border transition sm:min-h-8 sm:min-w-8"
-                title="Marcar pagado"
-                aria-label={`Marcar pagado ${gasto.descripcion}`}
-              >
-                <Check className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => onEdit(gasto)}
-              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 sm:min-h-8 sm:min-w-8"
-              title="Editar"
-              aria-label={`Editar ${gasto.descripcion}`}
-            >
-              <Pencil className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onDelete(gasto)}
-              className="ml-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-zinc-400 hover:bg-red-500/15 hover:text-red-400 sm:min-h-8 sm:min-w-8"
-              title="Eliminar"
-              aria-label={`Eliminar ${gasto.descripcion}`}
-            >
-              <Trash2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function GastoTable({
-  gastos,
-  esUsd = false,
-  cerrado = false,
-  onEdit,
-  onDelete,
-  onQuickPay,
-}: {
-  gastos: GastoInput[];
-  esUsd?: boolean;
-  cerrado?: boolean;
-  onEdit: (g: GastoInput) => void;
-  onDelete: (g: GastoInput) => void;
-  onQuickPay?: (g: GastoInput) => void;
-}) {
-  return (
-    <>
-      {/* Móvil: lista compacta apilada */}
-      <div className="divide-y divide-zinc-800/70 md:hidden">
-        {gastos.map((g) => (
-          <GastoRow
-            key={g.id}
-            gasto={g}
-            esUsd={esUsd}
-            cerrado={cerrado}
-            onEdit={onEdit}
-            onDelete={onDelete}
-            onQuickPay={onQuickPay}
-          />
-        ))}
-      </div>
-
-      {/* Desktop: vista tabular con columnas explícitas */}
-      <div className="hidden overflow-x-auto md:block">
-        <table className="w-full border-collapse text-left text-sm">
-          <thead>
-            <tr className="border-b border-zinc-800/70 bg-zinc-900/35 text-[11px] font-medium uppercase tracking-wider text-zinc-400">
-              <th className="w-24 px-4 py-2 font-medium">Fecha</th>
-              <th className="px-3 py-2 font-medium">Descripción</th>
-              <th className="w-40 px-3 py-2 font-medium">Categoría</th>
-              <th className="w-36 px-3 py-2 font-medium">Forma de pago</th>
-              <th className="w-36 px-3 py-2 text-right font-medium">Monto</th>
-              {!cerrado && <th className="w-28 px-4 py-2 text-right font-medium">Acciones</th>}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-zinc-800/60">
-            {gastos.map((g) => (
-              <tr key={g.id} className="transition hover:bg-zinc-900/40">
-                <td className="whitespace-nowrap px-4 py-2.5 text-xs text-zinc-400 tabular-nums">
-                  {formatFechaCorta(g.dia)}
-                </td>
-                <td className="px-3 py-2.5">
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-medium text-zinc-100">{g.descripcion}</span>
-                    {g.esEstimado && (
-                      <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
-                        est.
-                      </span>
-                    )}
-                    {g.cuotaActual && g.cuotaTotal && (
-                      <span className="badge-accent shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium tabular-nums">
-                        {g.cuotaActual}/{g.cuotaTotal}
-                      </span>
-                    )}
-                    {g.estado === 'pendiente' && !onQuickPay && (
-                      <span className="shrink-0 rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-400">
-                        pend.
-                      </span>
-                    )}
-                  </div>
-                </td>
-                <td className="px-3 py-2.5 text-xs text-zinc-300">
-                  {g.categoria || <span className="text-zinc-500">—</span>}
-                </td>
-                <td className="px-3 py-2.5 text-xs text-zinc-300">{g.formaPago}</td>
-                <td
-                  className={`whitespace-nowrap px-3 py-2.5 text-right font-semibold tabular-nums ${
-                    esUsd
-                      ? 'text-sky-300'
-                      : g.precioCentavos < 0
-                        ? 'text-emerald-400'
-                        : 'text-zinc-100'
-                  }`}
-                >
-                  {esUsd ? formatUsd(g.precioCentavos) : formatArs(g.precioCentavos)}
-                </td>
-                {!cerrado && (
-                  <td className="px-4 py-2 text-right">
-                    <div className="inline-flex items-center justify-end gap-1">
-                      {onQuickPay && g.estado === 'pendiente' && (
-                        <button
-                          type="button"
-                          onClick={() => onQuickPay(g)}
-                          className="btn-accent-soft inline-flex min-h-8 min-w-8 items-center justify-center rounded-lg border transition"
-                          title="Marcar pagado"
-                          aria-label={`Marcar pagado ${g.descripcion}`}
-                        >
-                          <Check className="h-3.5 w-3.5" />
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => onEdit(g)}
-                        className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
-                        title="Editar"
-                        aria-label={`Editar ${g.descripcion}`}
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDelete(g)}
-                        className="ml-0.5 inline-flex min-h-8 min-w-8 items-center justify-center rounded-lg text-zinc-400 hover:bg-red-500/15 hover:text-red-400"
-                        title="Eliminar"
-                        aria-label={`Eliminar ${g.descripcion}`}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </td>
-                )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </>
-  );
-}
-
-function BloqueSimple({
-  titulo,
-  gastos,
-  abierto,
-  cerrado = false,
-  onToggle,
-  onEdit,
-  onDelete,
-  onQuickPay,
-}: {
-  titulo: string;
-  gastos: GastoInput[];
-  abierto: boolean;
-  cerrado?: boolean;
-  onToggle: () => void;
-  onEdit: (g: GastoInput) => void;
-  onDelete: (g: GastoInput) => void;
-  onQuickPay?: (g: GastoInput) => void;
-}) {
-  const totalCentavos = gastos.reduce((acc, g) => acc + g.precioCentavos, 0);
-
-  return (
-    <div className="app-surface overflow-hidden rounded-2xl border">
-      <button
-        type="button"
-        aria-expanded={abierto}
-        onClick={onToggle}
-        className="flex min-h-12 w-full items-center justify-between gap-2 px-4 py-3 text-left"
-      >
-        <div className="flex min-w-0 items-center gap-2">
-          {abierto ? (
-            <ChevronDown className="text-accent h-4 w-4 shrink-0" />
-          ) : (
-            <ChevronRight className="h-4 w-4 shrink-0 text-zinc-400" />
-          )}
-          <span className="truncate text-sm font-semibold text-zinc-100">{titulo}</span>
-          <span className="shrink-0 rounded-full bg-zinc-800/90 px-2 py-0.5 text-[11px] text-zinc-300 tabular-nums">
-            {gastos.length}
-          </span>
-        </div>
-        <span className="shrink-0 whitespace-nowrap text-sm font-bold text-zinc-100 tabular-nums">
-          {formatArs(totalCentavos)}
-        </span>
-      </button>
-
-      {abierto && (
-        <div className="border-t border-zinc-800/70">
-          {gastos.length === 0 ? (
-            <p className="py-4 text-center text-xs text-zinc-400">Sin movimientos</p>
-          ) : (
-            <GastoTable
-              gastos={gastos}
-              cerrado={cerrado}
-              onEdit={onEdit}
-              onDelete={onDelete}
-              onQuickPay={onQuickPay}
-            />
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function BloqueTarjetas({
-  titulo,
-  porTarjeta,
-  esUsd = false,
-  filtroFn,
-  abierto,
-  cerrado = false,
-  onToggle,
-  onEdit,
-  onDelete,
-}: {
-  titulo: string;
-  porTarjeta: DesgloseTarjeta[];
-  esUsd?: boolean;
-  filtroFn: (g: GastoInput) => boolean;
-  abierto: boolean;
-  cerrado?: boolean;
-  onToggle: () => void;
-  onEdit: (g: GastoInput) => void;
-  onDelete: (g: GastoInput) => void;
-}) {
-  const gruposFiltrados = porTarjeta
-    .map((grupo) => {
-      const gastosFiltrados = grupo.gastos.filter(filtroFn);
-      return {
-        ...grupo,
-        gastos: gastosFiltrados,
-        totalCentavos: gastosFiltrados.reduce((acc, g) => acc + g.precioCentavos, 0),
-      };
-    })
-    .filter((grupo) => grupo.gastos.length > 0);
-
-  const count = gruposFiltrados.reduce((acc, g) => acc + g.gastos.length, 0);
-  const totalCentavos = gruposFiltrados.reduce((acc, g) => acc + g.totalCentavos, 0);
-
-  return (
-    <div
-      className={`app-surface overflow-hidden rounded-2xl border ${
-        esUsd ? 'border-dashed border-sky-500/35' : ''
-      }`}
-    >
-      <button
-        type="button"
-        aria-expanded={abierto}
-        onClick={onToggle}
-        className="flex min-h-12 w-full items-center justify-between gap-2 px-4 py-3 text-left"
-      >
-        <div className="flex min-w-0 items-center gap-2">
-          {abierto ? (
-            <ChevronDown className={`${esUsd ? 'text-sky-300' : 'text-accent'} h-4 w-4 shrink-0`} />
-          ) : (
-            <ChevronRight className="h-4 w-4 shrink-0 text-zinc-400" />
-          )}
-          <span className="truncate text-sm font-semibold text-zinc-100">{titulo}</span>
-          {esUsd && (
-            <span className="shrink-0 rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-medium text-sky-300">
-              Informativo
-            </span>
-          )}
-          <span className="shrink-0 rounded-full bg-zinc-800/90 px-2 py-0.5 text-[11px] text-zinc-300 tabular-nums">
-            {count}
-          </span>
-        </div>
-        <span
-          className={`shrink-0 whitespace-nowrap text-sm font-bold tabular-nums ${
-            esUsd ? 'text-sky-300' : 'text-zinc-100'
-          }`}
-        >
-          {esUsd ? formatUsd(totalCentavos) : formatArs(totalCentavos)}
-        </span>
-      </button>
-
-      {abierto && (
-        <div className="divide-y divide-zinc-800/70 border-t border-zinc-800/70">
-          {gruposFiltrados.length === 0 ? (
-            <p className="py-4 text-center text-xs text-zinc-400">Sin movimientos</p>
-          ) : (
-            gruposFiltrados.map((grupo) => (
-              <div key={grupo.tarjetaId ?? 'none'}>
-                <div className="flex items-center justify-between bg-zinc-900/50 px-4 py-2 text-xs">
-                  <span
-                    className={`inline-flex items-center gap-1.5 font-semibold ${
-                      esUsd ? 'text-sky-300' : 'text-accent'
-                    }`}
-                  >
-                    <CreditCard className="h-3.5 w-3.5" />
-                    {grupo.nombre}
-                  </span>
-                  <span
-                    className={`font-semibold tabular-nums ${
-                      esUsd ? 'text-sky-300' : 'text-zinc-200'
-                    }`}
-                  >
-                    {esUsd ? formatUsd(grupo.totalCentavos) : formatArs(grupo.totalCentavos)}
-                  </span>
-                </div>
-                <GastoTable
-                  gastos={grupo.gastos}
-                  esUsd={esUsd}
-                  cerrado={cerrado}
-                  onEdit={onEdit}
-                  onDelete={onDelete}
-                />
-              </div>
-            ))
-          )}
-        </div>
-      )}
     </div>
   );
 }

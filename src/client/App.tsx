@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Clock, LayoutDashboard, LockOpen, Plus, RotateCcw, Settings, Sparkles, X } from 'lucide-react';
+import { Clock, LayoutDashboard, LockOpen, Plus, ReceiptText, RotateCcw, Settings, Sparkles, X } from 'lucide-react';
 import type { DashboardCalculado, GastoInput, TarjetaInput } from '../domain/presupuesto';
 import { client, readJsonOrThrow } from './api';
 import { formatMontoInput, formatPeriodoLabel, parseMontoACentavos } from './format';
 import { Dashboard, type PeriodoRow, type SaldoRealRow } from './pages/Dashboard';
+import { Movimientos } from './pages/Movimientos';
 import { Pendientes } from './pages/Pendientes';
 import { Config } from './pages/Config';
 import type { TemplateRow } from './pages/config/TemplatesTab';
@@ -12,7 +13,14 @@ import { QuickAddModal } from './components/QuickAddModal';
 import { NewMonthModal } from './components/NewMonthModal';
 import { applyAccent, readSavedAccent } from './theme';
 
-type Tab = 'dashboard' | 'pendientes' | 'config';
+type Tab = 'dashboard' | 'movimientos' | 'pendientes' | 'config';
+
+const VALID_TABS: readonly Tab[] = ['dashboard', 'movimientos', 'pendientes', 'config'];
+
+function readInitialTab(): Tab {
+  const hash = window.location.hash.replace(/^#/, '') as Tab;
+  return VALID_TABS.includes(hash) ? hash : 'dashboard';
+}
 
 export interface ToastOptions {
   message: string;
@@ -33,7 +41,7 @@ interface DashboardPayload {
 }
 
 export function App() {
-  const [tab, setTab] = useState<Tab>('dashboard');
+  const [tab, setTab] = useState<Tab>(readInitialTab);
   const [loadingInit, setLoadingInit] = useState(true);
   const [loadingDashboard, setLoadingDashboard] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -370,6 +378,18 @@ export function App() {
               </button>
               <button
                 type="button"
+                onClick={() => setTab('movimientos')}
+                className={`inline-flex items-center gap-2 rounded-xl px-3 py-1.5 text-sm font-medium transition ${
+                  tab === 'movimientos'
+                    ? 'nav-active'
+                    : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
+                }`}
+              >
+                <ReceiptText className="h-4 w-4" />
+                Movimientos
+              </button>
+              <button
+                type="button"
                 onClick={() => setTab('pendientes')}
                 className={`inline-flex items-center gap-2 rounded-xl px-3 py-1.5 text-sm font-medium transition ${
                   tab === 'pendientes'
@@ -472,6 +492,19 @@ export function App() {
             dashboard={dashData.dashboard}
             saldosReales={dashData.saldosReales}
             formasPago={dashData.formasPago}
+            onRefresh={refreshCurrent}
+          />
+        )}
+
+        {tab === 'movimientos' && dashData && (
+          <Movimientos
+            periodos={periodos}
+            periodoSeleccionado={periodoSeleccionado}
+            hoy={dashData.hoy ?? hoy}
+            cerrado={isPeriodoCerrado}
+            onReabrirMes={() => setReopenConfirmOpen(true)}
+            onSelectPeriodo={setPeriodoSeleccionado}
+            dashboard={dashData.dashboard}
             onEditGasto={(g) => {
               if (isPeriodoCerrado) return;
               setEditingGasto(g);
@@ -578,11 +611,11 @@ export function App() {
         aria-label="Navegación móvil"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-800/90 bg-[var(--bg-canvas)]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
       >
-        <div className="grid grid-cols-3">
+        <div className="grid grid-cols-4">
           <button
             type="button"
             onClick={() => setTab('dashboard')}
-            className={`flex min-h-14 flex-col items-center justify-center gap-1 py-2 text-xs font-medium ${
+            className={`flex min-h-14 flex-col items-center justify-center gap-1 py-2 text-[11px] font-medium ${
               tab === 'dashboard' ? 'text-accent' : 'text-zinc-400'
             }`}
           >
@@ -591,8 +624,18 @@ export function App() {
           </button>
           <button
             type="button"
+            onClick={() => setTab('movimientos')}
+            className={`flex min-h-14 flex-col items-center justify-center gap-1 py-2 text-[11px] font-medium ${
+              tab === 'movimientos' ? 'text-accent' : 'text-zinc-400'
+            }`}
+          >
+            <ReceiptText className="h-5 w-5" />
+            Movimientos
+          </button>
+          <button
+            type="button"
             onClick={() => setTab('pendientes')}
-            className={`relative flex min-h-14 flex-col items-center justify-center gap-1 py-2 text-xs font-medium ${
+            className={`relative flex min-h-14 flex-col items-center justify-center gap-1 py-2 text-[11px] font-medium ${
               tab === 'pendientes' ? 'text-accent' : 'text-zinc-400'
             }`}
           >
@@ -609,7 +652,7 @@ export function App() {
           <button
             type="button"
             onClick={() => setTab('config')}
-            className={`flex min-h-14 flex-col items-center justify-center gap-1 py-2 text-xs font-medium ${
+            className={`flex min-h-14 flex-col items-center justify-center gap-1 py-2 text-[11px] font-medium ${
               tab === 'config' ? 'text-accent' : 'text-zinc-400'
             }`}
           >
