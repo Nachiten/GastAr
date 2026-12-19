@@ -118,7 +118,7 @@ export function QuickAddModal({
     requestAnimationFrame(() => montoRef.current?.focus());
   }, [open, editingGasto, hoy, periodo]);
 
-  const { titleId, containerRef } = useModalA11y({
+  const { titleId, containerRef, backdropProps } = useModalA11y({
     open,
     onClose,
     disabled: saving,
@@ -228,9 +228,7 @@ export function QuickAddModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !saving) onClose();
-      }}
+      {...backdropProps}
     >
       <div
         ref={containerRef}

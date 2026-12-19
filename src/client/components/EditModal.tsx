@@ -10,7 +10,7 @@ interface EditModalProps {
 }
 
 export function EditModal({ open, title, error, onClose, children }: EditModalProps) {
-  const { titleId, containerRef } = useModalA11y({ open, onClose });
+  const { titleId, containerRef, backdropProps } = useModalA11y({ open, onClose });
 
   if (!open) return null;
 
@@ -20,9 +20,7 @@ export function EditModal({ open, title, error, onClose, children }: EditModalPr
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+      {...backdropProps}
     >
       <div
         ref={containerRef}

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, type MouseEvent, type PointerEvent, type RefObject } from 'react';
 
 const FOCUSABLE_SELECTOR = [
   'a[href]',
@@ -13,7 +13,7 @@ interface UseModalA11yOptions {
   open: boolean;
   onClose: () => void;
   disabled?: boolean;
-  initialFocusRef?: React.RefObject<HTMLElement | null>;
+  initialFocusRef?: RefObject<HTMLElement | null>;
 }
 
 export function useModalA11y({
@@ -26,6 +26,11 @@ export function useModalA11y({
   const descriptionId = useId();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const pointerDownOnBackdropRef = useRef(false);
+
+  useEffect(() => {
+    pointerDownOnBackdropRef.current = false;
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -96,5 +101,18 @@ export function useModalA11y({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, disabled, onClose]);
 
-  return { titleId, descriptionId, containerRef };
+  const backdropProps = {
+    onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
+      pointerDownOnBackdropRef.current = e.target === e.currentTarget;
+    },
+    onClick: (e: MouseEvent<HTMLDivElement>) => {
+      const startedOnBackdrop = pointerDownOnBackdropRef.current;
+      pointerDownOnBackdropRef.current = false;
+      if (startedOnBackdrop && e.target === e.currentTarget && !disabled) {
+        onClose();
+      }
+    },
+  };
+
+  return { titleId, descriptionId, containerRef, backdropProps };
 }

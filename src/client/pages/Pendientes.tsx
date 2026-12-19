@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, CheckCheck, CreditCard, Pencil, Search, Trash2, X } from 'lucide-react';
+import { Check, CheckCheck, CreditCard, Lock, LockOpen, Pencil, Search, Trash2, X } from 'lucide-react';
 import type { GastoInput, TarjetaInput } from '../../domain/presupuesto';
 import type { ToastOptions } from '../App';
 import { client, readJsonOrThrow } from '../api';
@@ -17,6 +17,8 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 
 interface PendientesProps {
   periodo: string;
+  cerrado?: boolean;
+  onReabrirMes?: () => void;
   pendientes: GastoInput[];
   tarjetas: TarjetaInput[];
   formasPago: Array<{ id: number; nombre: string }>;
@@ -27,6 +29,8 @@ interface PendientesProps {
 
 export function Pendientes({
   periodo,
+  cerrado = false,
+  onReabrirMes,
   pendientes,
   tarjetas,
   formasPago,
@@ -54,11 +58,14 @@ export function Pendientes({
   // Borrado con confirmación explícita
   const [toDelete, setToDelete] = useState<GastoInput | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [deleteAllOpen, setDeleteAllOpen] = useState(false);
+  const [deletingAll, setDeletingAll] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     setBatchTarjetaId('all');
     setBatchConfirmOpen(false);
+    setDeleteAllOpen(false);
     setPayingId(null);
     setFiltro('');
     setError(null);
@@ -107,6 +114,23 @@ export function Pendientes({
         .reduce((acc, g) => acc + g.precioCentavos, 0),
     [pendientes],
   );
+
+  const deleteAllStats = useMemo(() => {
+    const arsItems = pendientes.filter((g) => g.tipo !== 'tarjeta_usd');
+    const usdItems = pendientes.filter((g) => g.tipo === 'tarjeta_usd');
+    const totalUsdCentavos = usdItems.reduce((acc, g) => acc + g.precioCentavos, 0);
+    const frase =
+      pendientes.length === 1
+        ? 'borro 1 pendiente'
+        : `borro ${pendientes.length} pendientes`;
+    return {
+      total: pendientes.length,
+      arsCount: arsItems.length,
+      usdCount: usdItems.length,
+      totalUsdCentavos,
+      frase,
+    };
+  }, [pendientes]);
 
   async function confirmPay(gasto: GastoInput) {
     setError(null);
@@ -201,8 +225,51 @@ export function Pendientes({
     }
   }
 
+  async function handleDeleteAllPendientes() {
+    setError(null);
+    setDeletingAll(true);
+    try {
+      const res = await client.api.gastos.pendientes.$delete({
+        query: { periodo },
+      });
+      const data = await readJsonOrThrow<{ deletedCount: number }>(res);
+      setDeleteAllOpen(false);
+      onRefresh();
+      onShowToast?.({
+        message: `${data.deletedCount} pendiente(s) eliminados de ${periodo}`,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudieron eliminar los pendientes');
+      setDeleteAllOpen(false);
+    } finally {
+      setDeletingAll(false);
+    }
+  }
+
   return (
     <div className="space-y-5">
+      {cerrado && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-zinc-700/80 bg-zinc-900/70 px-4 py-3 text-xs text-zinc-300">
+          <div className="flex items-center gap-2">
+            <Lock className="h-4 w-4 shrink-0 text-zinc-400" />
+            <span>
+              <strong className="text-zinc-100">Período cerrado</strong> — modo solo lectura. Reabrí
+              el mes para pagar, editar o eliminar pendientes.
+            </span>
+          </div>
+          {onReabrirMes && (
+            <button
+              type="button"
+              onClick={onReabrirMes}
+              className="btn-secondary-cta inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition"
+            >
+              <LockOpen className="h-3.5 w-3.5" />
+              Reabrir mes
+            </button>
+          )}
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-baseline gap-2">
@@ -220,7 +287,7 @@ export function Pendientes({
         </div>
 
         {/* Acción de lote para tarjetas pendientes */}
-        {tarjetasPendientes.length > 0 && (
+        {!cerrado && tarjetasPendientes.length > 0 && (
           <div className="border-accent bg-accent-soft flex flex-wrap items-end gap-2.5 rounded-2xl border p-3">
             <div>
               <label
@@ -305,25 +372,38 @@ export function Pendientes({
         </div>
       ) : (
         <div className="space-y-3">
-          <div className="relative w-full sm:w-72">
-            <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-zinc-400" />
-            <input
-              id="pendientes-filtro"
-              type="text"
-              aria-label="Filtrar pendientes"
-              placeholder="Buscar pendientes..."
-              value={filtro}
-              onChange={(e) => setFiltro(e.target.value)}
-              className="app-surface w-full rounded-xl border py-2.5 pl-9 pr-9 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-[var(--accent-border)]"
-            />
-            {filtro && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="relative w-full sm:w-72">
+              <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-zinc-400" />
+              <input
+                id="pendientes-filtro"
+                type="text"
+                aria-label="Filtrar pendientes"
+                placeholder="Buscar pendientes..."
+                value={filtro}
+                onChange={(e) => setFiltro(e.target.value)}
+                className="app-surface w-full rounded-xl border py-2.5 pl-9 pr-9 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-[var(--accent-border)]"
+              />
+              {filtro && (
+                <button
+                  type="button"
+                  aria-label="Limpiar filtro"
+                  onClick={() => setFiltro('')}
+                  className="absolute right-1.5 top-1.5 inline-flex min-h-8 min-w-8 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+
+            {!cerrado && (
               <button
                 type="button"
-                aria-label="Limpiar filtro"
-                onClick={() => setFiltro('')}
-                className="absolute right-1.5 top-1.5 inline-flex min-h-8 min-w-8 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+                onClick={() => setDeleteAllOpen(true)}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-red-500/35 bg-red-500/10 px-3.5 py-2 text-xs font-semibold text-red-300 transition hover:bg-red-500/20 sm:min-h-9"
               >
-                <X className="h-4 w-4" />
+                <Trash2 className="h-3.5 w-3.5" />
+                Eliminar todos los pendientes
               </button>
             )}
           </div>
@@ -388,32 +468,10 @@ export function Pendientes({
                           {esUsd ? formatUsd(g.precioCentavos) : formatArs(g.precioCentavos)}
                         </span>
 
-                        <div className="flex items-center gap-1.5">
-                          {/* Si es estimado, abre el ajuste rápido; si no, 1 toque paga directo y botón secundario ajusta */}
-                          {g.esEstimado ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setPayingId(isPaying ? null : g.id);
-                                setPayMonto(centavosAInput(g.precioCentavos));
-                                setPayFormaPago(g.formaPago);
-                              }}
-                              className="btn-primary inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold sm:min-h-9"
-                            >
-                              <Check className="h-3.5 w-3.5" />
-                              Pagar y ajustar
-                            </button>
-                          ) : (
-                            <>
-                              <button
-                                type="button"
-                                disabled={submittingId === g.id}
-                                onClick={() => quickOneTapPay(g)}
-                                className="btn-primary inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold disabled:opacity-50 sm:min-h-9"
-                              >
-                                <Check className="h-3.5 w-3.5" />
-                                Pagado
-                              </button>
+                        {!cerrado && (
+                          <div className="flex items-center gap-1.5">
+                            {/* Si es estimado, abre el ajuste rápido; si no, 1 toque paga directo y botón secundario ajusta */}
+                            {g.esEstimado ? (
                               <button
                                 type="button"
                                 onClick={() => {
@@ -421,37 +479,61 @@ export function Pendientes({
                                   setPayMonto(centavosAInput(g.precioCentavos));
                                   setPayFormaPago(g.formaPago);
                                 }}
-                                className="min-h-11 rounded-xl border border-zinc-700/80 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800/80 sm:min-h-9"
+                                className="btn-primary inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold sm:min-h-9"
                               >
-                                Ajustar
+                                <Check className="h-3.5 w-3.5" />
+                                Pagar y ajustar
                               </button>
-                            </>
-                          )}
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={submittingId === g.id}
+                                  onClick={() => quickOneTapPay(g)}
+                                  className="btn-primary inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold disabled:opacity-50 sm:min-h-9"
+                                >
+                                  <Check className="h-3.5 w-3.5" />
+                                  Pagado
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setPayingId(isPaying ? null : g.id);
+                                    setPayMonto(centavosAInput(g.precioCentavos));
+                                    setPayFormaPago(g.formaPago);
+                                  }}
+                                  className="min-h-11 rounded-xl border border-zinc-700/80 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800/80 sm:min-h-9"
+                                >
+                                  Ajustar
+                                </button>
+                              </>
+                            )}
 
-                          <button
-                            type="button"
-                            onClick={() => onEditGasto(g)}
-                            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 sm:min-h-9 sm:min-w-9"
-                            title="Editar"
-                            aria-label={`Editar ${g.descripcion}`}
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setToDelete(g)}
-                            className="ml-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-zinc-400 hover:bg-red-500/15 hover:text-red-400 sm:min-h-9 sm:min-w-9"
-                            title="Eliminar"
-                            aria-label={`Eliminar ${g.descripcion}`}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
+                            <button
+                              type="button"
+                              onClick={() => onEditGasto(g)}
+                              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 sm:min-h-9 sm:min-w-9"
+                              title="Editar"
+                              aria-label={`Editar ${g.descripcion}`}
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setToDelete(g)}
+                              className="ml-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-zinc-400 hover:bg-red-500/15 hover:text-red-400 sm:min-h-9 sm:min-w-9"
+                              title="Eliminar"
+                              aria-label={`Eliminar ${g.descripcion}`}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </div>
 
                     {/* Panel inline de ajuste al pagar */}
-                    {isPaying && (
+                    {!cerrado && isPaying && (
                       <form
                         onSubmit={(e) => {
                           e.preventDefault();
@@ -561,6 +643,43 @@ export function Pendientes({
                 <span>Total USD (informativo)</span>
                 <strong className="text-sm tabular-nums">
                   {formatUsd(batchPreview.totalUsdCentavos)}
+                </strong>
+              </div>
+            )}
+          </div>
+        }
+      />
+
+      {/* Confirmación estilo GitHub para eliminar TODOS los pendientes del período */}
+      <ConfirmDialog
+        open={deleteAllOpen}
+        variant="danger"
+        title="Eliminar todos los pendientes"
+        description={`Se eliminarán definitivamente todos los gastos pendientes de ${formatPeriodoLabel(periodo)}, sin importar el filtro de búsqueda activo. Esta acción no se puede deshacer.`}
+        confirmLabel={`Eliminar ${deleteAllStats.total}`}
+        requireTypedConfirmation={deleteAllStats.frase}
+        loading={deletingAll}
+        onCancel={() => setDeleteAllOpen(false)}
+        onConfirm={() => void handleDeleteAllPendientes()}
+        details={
+          <div className="app-canvas space-y-1.5 rounded-xl border border-zinc-800 p-3 text-xs">
+            <div className="flex items-center justify-between text-zinc-300">
+              <span>Total a eliminar</span>
+              <strong className="text-red-300 tabular-nums">{deleteAllStats.total}</strong>
+            </div>
+            {deleteAllStats.arsCount > 0 && (
+              <div className="flex items-center justify-between text-zinc-300">
+                <span>Pendientes ARS ({deleteAllStats.arsCount})</span>
+                <strong className="text-zinc-100 tabular-nums">
+                  {formatArs(totalPendienteArs)}
+                </strong>
+              </div>
+            )}
+            {deleteAllStats.usdCount > 0 && (
+              <div className="flex items-center justify-between text-sky-300">
+                <span>Pendientes USD ({deleteAllStats.usdCount})</span>
+                <strong className="tabular-nums">
+                  {formatUsd(deleteAllStats.totalUsdCentavos)}
                 </strong>
               </div>
             )}

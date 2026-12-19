@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Clock, LayoutDashboard, Plus, RotateCcw, Settings, Sparkles, X } from 'lucide-react';
+import { Clock, LayoutDashboard, LockOpen, Plus, RotateCcw, Settings, Sparkles, X } from 'lucide-react';
 import type { DashboardCalculado, GastoInput, TarjetaInput } from '../domain/presupuesto';
 import { client, readJsonOrThrow } from './api';
-import { formatMontoInput, parseMontoACentavos } from './format';
+import { formatMontoInput, formatPeriodoLabel, parseMontoACentavos } from './format';
 import { Dashboard, type PeriodoRow, type SaldoRealRow } from './pages/Dashboard';
 import { Pendientes } from './pages/Pendientes';
 import { Config } from './pages/Config';
 import type { TemplateRow } from './pages/config/TemplatesTab';
+import { ConfirmDialog } from './components/ConfirmDialog';
 import { QuickAddModal } from './components/QuickAddModal';
 import { NewMonthModal } from './components/NewMonthModal';
 import { applyAccent, readSavedAccent } from './theme';
@@ -93,6 +94,10 @@ export function App() {
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [editingGasto, setEditingGasto] = useState<GastoInput | null>(null);
   const [newMonthOpen, setNewMonthOpen] = useState(false);
+  const [reopenConfirmOpen, setReopenConfirmOpen] = useState(false);
+  const [reopening, setReopening] = useState(false);
+
+  const isPeriodoCerrado = dashData?.periodo.cerrado ?? false;
 
   // Onboarding (primer período)
   const [firstPeriodo, setFirstPeriodo] = useState('');
@@ -163,7 +168,9 @@ export function App() {
   // Atajo de teclado N en PC para abrir Carga rápida sin soltar el teclado
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
-      if (!periodoSeleccionado || quickAddOpen || newMonthOpen) return;
+      if (!periodoSeleccionado || isPeriodoCerrado || quickAddOpen || newMonthOpen || reopenConfirmOpen) {
+        return;
+      }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       if (
@@ -183,7 +190,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [periodoSeleccionado, quickAddOpen, newMonthOpen]);
+  }, [periodoSeleccionado, isPeriodoCerrado, quickAddOpen, newMonthOpen, reopenConfirmOpen]);
 
   async function handleCreateFirstPeriodo(e: React.FormEvent) {
     e.preventDefault();
@@ -220,6 +227,27 @@ export function App() {
     loadDashboard(periodoSeleccionado).catch((err) =>
       setError(err instanceof Error ? err.message : 'Error actualizando dashboard'),
     );
+  }
+
+  async function handleReabrirMes() {
+    if (!periodoSeleccionado) return;
+    setError(null);
+    setReopening(true);
+    try {
+      const res = await client.api.periodos[':periodo'].$patch({
+        param: { periodo: periodoSeleccionado },
+        json: { cerrado: false },
+      });
+      await readJsonOrThrow(res);
+      setReopenConfirmOpen(false);
+      refreshCurrent();
+      showToast({ message: `Período ${periodoSeleccionado} reabierto` });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo reabrir el período');
+      setReopenConfirmOpen(false);
+    } finally {
+      setReopening(false);
+    }
   }
 
   if (loadingInit) {
@@ -376,18 +404,29 @@ export function App() {
             {userEmail && (
               <span className="hidden text-xs text-zinc-400 lg:inline">{userEmail}</span>
             )}
-            <button
-              type="button"
-              onClick={() => {
-                setEditingGasto(null);
-                setQuickAddOpen(true);
-              }}
-              className="btn-primary hidden items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition md:inline-flex"
-            >
-              <Plus className="h-4 w-4" />
-              Nuevo gasto
-              <kbd className="kbd-accent rounded px-1.5 py-0.5 text-[10px] font-semibold">N</kbd>
-            </button>
+            {isPeriodoCerrado ? (
+              <button
+                type="button"
+                onClick={() => setReopenConfirmOpen(true)}
+                className="btn-secondary-cta inline-flex min-h-9 items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold transition md:px-3.5 md:py-2 md:text-sm"
+              >
+                <LockOpen className="h-4 w-4" />
+                Reabrir mes
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingGasto(null);
+                  setQuickAddOpen(true);
+                }}
+                className="btn-primary hidden items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition md:inline-flex"
+              >
+                <Plus className="h-4 w-4" />
+                Nuevo gasto
+                <kbd className="kbd-accent rounded px-1.5 py-0.5 text-[10px] font-semibold">N</kbd>
+              </button>
+            )}
           </div>
         </div>
 
@@ -426,12 +465,15 @@ export function App() {
           <Dashboard
             periodos={periodos}
             periodoSeleccionado={periodoSeleccionado}
+            cerrado={isPeriodoCerrado}
+            onReabrirMes={() => setReopenConfirmOpen(true)}
             onSelectPeriodo={setPeriodoSeleccionado}
             onOpenNewMonth={() => setNewMonthOpen(true)}
             dashboard={dashData.dashboard}
             saldosReales={dashData.saldosReales}
             formasPago={dashData.formasPago}
             onEditGasto={(g) => {
+              if (isPeriodoCerrado) return;
               setEditingGasto(g);
               setQuickAddOpen(true);
             }}
@@ -443,10 +485,13 @@ export function App() {
         {tab === 'pendientes' && dashData && (
           <Pendientes
             periodo={periodoSeleccionado}
+            cerrado={isPeriodoCerrado}
+            onReabrirMes={() => setReopenConfirmOpen(true)}
             pendientes={allPendientes}
             tarjetas={dashData.tarjetas}
             formasPago={dashData.formasPago}
             onEditGasto={(g) => {
+              if (isPeriodoCerrado) return;
               setEditingGasto(g);
               setQuickAddOpen(true);
             }}
@@ -513,8 +558,8 @@ export function App() {
         </div>
       )}
 
-      {/* Botón flotante + en móvil (oculto en Config para no tapar acciones de formularios) */}
-      {tab !== 'config' && (
+      {/* Botón flotante + en móvil (oculto en Config o cuando el período está cerrado) */}
+      {tab !== 'config' && !isPeriodoCerrado && (
         <button
           type="button"
           onClick={() => {
@@ -576,7 +621,7 @@ export function App() {
 
       {/* Modales */}
       <QuickAddModal
-        open={quickAddOpen}
+        open={quickAddOpen && !isPeriodoCerrado}
         periodo={periodoSeleccionado}
         hoy={dashData?.hoy ?? hoy}
         tarjetas={dashData?.tarjetas ?? []}
@@ -590,6 +635,17 @@ export function App() {
           setEditingGasto(null);
         }}
         onSaved={refreshCurrent}
+      />
+
+      <ConfirmDialog
+        open={reopenConfirmOpen}
+        variant="primary"
+        title={`Reabrir ${formatPeriodoLabel(periodoSeleccionado)}`}
+        description={`El período ${periodoSeleccionado} volverá a estar abierto y podrás crear, editar o eliminar movimientos y saldos de conciliación.`}
+        confirmLabel="Reabrir mes"
+        loading={reopening}
+        onCancel={() => setReopenConfirmOpen(false)}
+        onConfirm={() => void handleReabrirMes()}
       />
 
       <NewMonthModal

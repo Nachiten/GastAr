@@ -61,7 +61,7 @@ export function NewMonthModal({
   const [triageMap, setTriageMap] = useState<Record<number, 'arrastrar' | 'descartar'>>({});
   const [montosMaestro, setMontosMaestro] = useState<Record<number, string>>({});
 
-  const { titleId, containerRef } = useModalA11y({
+  const { titleId, containerRef, backdropProps } = useModalA11y({
     open,
     onClose,
     disabled: loading || submitting,
@@ -193,9 +193,7 @@ export function NewMonthModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !loading && !submitting) onClose();
-      }}
+      {...backdropProps}
     >
       <div
         ref={containerRef}

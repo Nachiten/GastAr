@@ -29,6 +29,7 @@ interface MaestroTabProps {
   maestro: ReglaMaestroInput[];
   categorias: CategoriaRow[];
   periodoActual: string | null;
+  periodoCerrado?: boolean;
   onReload: () => Promise<void>;
   onRefreshDashboard: () => void;
   onError: (msg: string | null) => void;
@@ -236,6 +237,7 @@ export function MaestroTab({
   maestro,
   categorias,
   periodoActual,
+  periodoCerrado = false,
   onReload,
   onRefreshDashboard,
   onError,
@@ -251,7 +253,11 @@ export function MaestroTab({
   const [editForm, setEditForm] = useState<MaestroFormState>(EMPTY_FORM);
   const [editError, setEditError] = useState<string | null>(null);
 
-  const { titleId: previewTitleId, containerRef: previewContainerRef } = useModalA11y({
+  const {
+    titleId: previewTitleId,
+    containerRef: previewContainerRef,
+    backdropProps: previewBackdropProps,
+  } = useModalA11y({
     open: previewOpen && Boolean(periodoActual),
     onClose: () => setPreviewOpen(false),
     disabled: generating || previewLoading,
@@ -479,15 +485,21 @@ export function MaestroTab({
       </div>
 
       {periodoActual && hayActivas && (
-        <div className="flex justify-end pt-2">
+        <div className="flex flex-col items-end gap-1.5 pt-2">
           <button
             type="button"
+            disabled={periodoCerrado}
             onClick={() => void abrirPreviewGenerar()}
-            className="btn-accent-soft inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition"
+            className="btn-accent-soft inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Sparkles className="h-3.5 w-3.5" />
             Generar pendientes en {formatPeriodoLabel(periodoActual)}
           </button>
+          {periodoCerrado && (
+            <p className="text-xs text-zinc-400">
+              Período cerrado — reabrilo para generar pendientes.
+            </p>
+          )}
         </div>
       )}
 
@@ -497,9 +509,7 @@ export function MaestroTab({
           role="dialog"
           aria-modal="true"
           aria-labelledby={previewTitleId}
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !generating && !previewLoading) setPreviewOpen(false);
-          }}
+          {...previewBackdropProps}
         >
           <div
             ref={previewContainerRef}

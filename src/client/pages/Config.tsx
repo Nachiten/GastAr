@@ -122,6 +122,11 @@ export function Config({
         {periodoActual && (
           <span className="text-xs text-zinc-400 tabular-nums">
             Período activo: <strong className="text-zinc-200">{periodoActual.periodo}</strong>
+            {periodoActual.cerrado && (
+              <span className="ml-1.5 rounded-full bg-zinc-800 px-2 py-0.5 text-[11px] font-medium text-zinc-300">
+                Cerrado
+              </span>
+            )}
           </span>
         )}
       </div>
@@ -250,6 +255,7 @@ export function Config({
           maestro={maestro}
           categorias={categorias}
           periodoActual={periodoActual?.periodo ?? null}
+          periodoCerrado={periodoActual?.cerrado ?? false}
           onReload={loadAll}
           onRefreshDashboard={onRefreshDashboard}
           onError={setError}
