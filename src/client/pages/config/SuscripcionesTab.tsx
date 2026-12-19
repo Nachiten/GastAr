@@ -14,6 +14,7 @@ import {
   parseMontoACentavos,
 } from '../../format';
 import { EditModal } from '../../components/EditModal';
+import { ActiveInactiveList } from './ActiveInactiveList';
 
 export interface SuscripcionRow {
   id: number;
@@ -176,7 +177,7 @@ function SubFields({
             className="app-canvas w-full rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-[var(--accent-border)]"
           >
             <option value="activa">Activa</option>
-            <option value="cancelada">Cancelada</option>
+            <option value="cancelada">Inactiva</option>
           </select>
         </div>
       </div>
@@ -210,6 +211,7 @@ export function SuscripcionesTab({
   const [editing, setEditing] = useState<SuscripcionRow | null>(null);
   const [editForm, setEditForm] = useState<SubFormState>(EMPTY_SUB);
   const [editError, setEditError] = useState<string | null>(null);
+  const [togglingId, setTogglingId] = useState<number | null>(null);
 
   async function createSuscripcion(e: React.FormEvent) {
     e.preventDefault();
@@ -256,6 +258,28 @@ export function SuscripcionesTab({
     }
   }
 
+  async function toggleEstado(s: SuscripcionRow) {
+    onError(null);
+    setTogglingId(s.id);
+    try {
+      const nextEstado: EstadoSuscripcion = s.estado === 'activa' ? 'cancelada' : 'activa';
+      const res = await client.api.config.suscripciones[':id'].$patch({
+        param: { id: String(s.id) },
+        json: { estado: nextEstado },
+      });
+      await readJsonOrThrow(res);
+      await onReload();
+      onRefreshDashboard();
+      onNotice(
+        nextEstado === 'activa' ? `"${s.nombre}" reactivada` : `"${s.nombre}" desactivada`,
+      );
+    } catch (err) {
+      onError(err instanceof Error ? err.message : 'No se pudo actualizar la suscripción');
+    } finally {
+      setTogglingId(null);
+    }
+  }
+
   return (
     <div className="space-y-4">
       <form
@@ -277,87 +301,97 @@ export function SuscripcionesTab({
         </div>
       </form>
 
-      <div className="app-surface divide-y divide-zinc-800/70 rounded-2xl border">
-        {suscripciones.length === 0 ? (
-          <p className="p-6 text-center text-xs text-zinc-400">
-            Sin suscripciones cargadas.
-          </p>
-        ) : (
-          suscripciones.map((s) => (
-            <div
-              key={s.id}
-              className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"
-            >
-              <div>
-                <div className="flex items-center gap-2">
-                  <span
-                    className={`text-sm font-semibold ${
-                      s.estado === 'activa' ? 'text-zinc-100' : 'text-zinc-400 line-through'
-                    }`}
-                  >
-                    {s.nombre}
-                  </span>
-                  <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-[11px] text-zinc-300">
-                    {s.frecuencia}
-                  </span>
-                </div>
-                <p className="text-xs text-zinc-400 tabular-nums">
-                  <span className={s.moneda === 'USD' ? 'font-medium text-sky-300' : ''}>
-                    {s.moneda === 'USD' ? formatUsd(s.montoCentavos) : formatArs(s.montoCentavos)}
-                  </span>{' '}
-                  · Día {s.diaRenovacion}
-                  {s.frecuencia === 'anual' && s.mesRenovacion ? ` / Mes ${s.mesRenovacion}` : ''}
-                </p>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditError(null);
-                    setEditing(s);
-                    setEditForm({
-                      nombre: s.nombre,
-                      monto: centavosAInput(s.montoCentavos),
-                      moneda: s.moneda,
-                      frecuencia: s.frecuencia,
-                      dia: String(s.diaRenovacion),
-                      mes: s.mesRenovacion !== null ? String(s.mesRenovacion) : '1',
-                      estado: s.estado,
-                    });
-                  }}
-                  className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 sm:min-h-8 sm:min-w-8"
-                  title="Editar"
-                  aria-label={`Editar ${s.nombre}`}
+      <ActiveInactiveList
+        items={suscripciones}
+        isActive={(s) => s.estado === 'activa'}
+        getKey={(s) => s.id}
+        emptyAllLabel="Sin suscripciones cargadas."
+        emptyActiveLabel="No hay suscripciones activas."
+        inactiveHint="No aparecen en el dashboard"
+        renderRow={(s, active) => (
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <span
+                  className={`text-sm font-semibold ${
+                    active ? 'text-zinc-100' : 'text-zinc-300'
+                  }`}
                 >
-                  <Pencil className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onAskDelete({
-                      title: 'Eliminar suscripción',
-                      description: `¿Seguro que querés eliminar "${s.nombre}"?`,
-                      onConfirm: async () => {
-                        const res = await client.api.config.suscripciones[':id'].$delete({
-                          param: { id: String(s.id) },
-                        });
-                        await readJsonOrThrow(res);
-                        await onReload();
-                        onRefreshDashboard();
-                      },
-                    })
-                  }
-                  className="ml-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-zinc-400 hover:bg-red-500/15 hover:text-red-400 sm:min-h-8 sm:min-w-8"
-                  title="Eliminar"
-                  aria-label={`Eliminar ${s.nombre}`}
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
+                  {s.nombre}
+                </span>
+                <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-[11px] text-zinc-300">
+                  {s.frecuencia}
+                </span>
               </div>
+              <p className="text-xs text-zinc-400 tabular-nums">
+                <span className={s.moneda === 'USD' ? 'font-medium text-sky-300' : ''}>
+                  {s.moneda === 'USD' ? formatUsd(s.montoCentavos) : formatArs(s.montoCentavos)}
+                </span>{' '}
+                · Día {s.diaRenovacion}
+                {s.frecuencia === 'anual' && s.mesRenovacion ? ` / Mes ${s.mesRenovacion}` : ''}
+              </p>
             </div>
-          ))
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={togglingId === s.id}
+                onClick={() => void toggleEstado(s)}
+                aria-label={`${active ? 'Desactivar' : 'Reactivar'} ${s.nombre}`}
+                className={`min-h-11 rounded-lg border px-3 py-1 text-xs font-medium transition disabled:opacity-50 sm:min-h-8 sm:px-2.5 ${
+                  active
+                    ? 'border-zinc-800 text-zinc-300 hover:border-zinc-700 hover:bg-zinc-900 hover:text-zinc-100'
+                    : 'btn-accent-soft'
+                }`}
+              >
+                {active ? 'Desactivar' : 'Reactivar'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditError(null);
+                  setEditing(s);
+                  setEditForm({
+                    nombre: s.nombre,
+                    monto: centavosAInput(s.montoCentavos),
+                    moneda: s.moneda,
+                    frecuencia: s.frecuencia,
+                    dia: String(s.diaRenovacion),
+                    mes: s.mesRenovacion !== null ? String(s.mesRenovacion) : '1',
+                    estado: s.estado,
+                  });
+                }}
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 sm:min-h-8 sm:min-w-8"
+                title="Editar"
+                aria-label={`Editar ${s.nombre}`}
+              >
+                <Pencil className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onAskDelete({
+                    title: 'Eliminar suscripción',
+                    description: `¿Seguro que querés eliminar "${s.nombre}"?`,
+                    onConfirm: async () => {
+                      const res = await client.api.config.suscripciones[':id'].$delete({
+                        param: { id: String(s.id) },
+                      });
+                      await readJsonOrThrow(res);
+                      await onReload();
+                      onRefreshDashboard();
+                    },
+                  })
+                }
+                className="ml-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-zinc-400 hover:bg-red-500/15 hover:text-red-400 sm:min-h-8 sm:min-w-8"
+                title="Eliminar"
+                aria-label={`Eliminar ${s.nombre}`}
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
         )}
-      </div>
+      />
 
       <EditModal
         open={Boolean(editing)}

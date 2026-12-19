@@ -15,6 +15,7 @@ import {
 } from '../../format';
 import { EditModal } from '../../components/EditModal';
 import { useModalA11y } from '../../components/useModalA11y';
+import { ActiveInactiveList } from './ActiveInactiveList';
 import type { CategoriaRow } from './CategoriasTab';
 
 interface PreviewGenerar {
@@ -252,6 +253,7 @@ export function MaestroTab({
   const [editing, setEditing] = useState<ReglaMaestroInput | null>(null);
   const [editForm, setEditForm] = useState<MaestroFormState>(EMPTY_FORM);
   const [editError, setEditError] = useState<string | null>(null);
+  const [togglingId, setTogglingId] = useState<number | null>(null);
 
   const {
     titleId: previewTitleId,
@@ -308,15 +310,20 @@ export function MaestroTab({
 
   async function toggleActivo(m: ReglaMaestroInput) {
     onError(null);
+    setTogglingId(m.id);
     try {
+      const nextActivo = !m.activo;
       const res = await client.api.config.maestro[':id'].$patch({
         param: { id: String(m.id) },
-        json: { activo: !m.activo },
+        json: { activo: nextActivo },
       });
       await readJsonOrThrow(res);
       await onReload();
+      onNotice(nextActivo ? `"${m.nombre}" reactivada` : `"${m.nombre}" desactivada`);
     } catch (err) {
       onError(err instanceof Error ? err.message : 'No se pudo actualizar la regla');
+    } finally {
+      setTogglingId(null);
     }
   }
 
@@ -393,96 +400,99 @@ export function MaestroTab({
         </div>
       </form>
 
-      <div className="app-surface divide-y divide-zinc-800/70 rounded-2xl border">
-        {maestro.length === 0 ? (
-          <p className="p-6 text-center text-xs text-zinc-400">
-            Sin reglas de Fijos y Servicios cargadas.
-          </p>
-        ) : (
-          maestro.map((m) => (
-            <div
-              key={m.id}
-              className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"
-            >
-              <div>
-                <div className="flex items-center gap-2">
-                  <span
-                    className={`text-sm font-semibold ${
-                      m.activo ? 'text-zinc-100' : 'text-zinc-400 line-through'
-                    }`}
-                  >
-                    {m.nombre}
-                  </span>
-                  <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-[11px] text-zinc-300">
-                    {formatTipoGasto(m.tipo)}
-                  </span>
-                </div>
-                <p className="text-xs text-zinc-400 tabular-nums">
-                  {formatArs(m.montoCentavos)} ·{' '}
-                  {m.frecuencia === 'semanal'
-                    ? `Semanal (${DIAS_SEMANA_ES[m.diaSemana ?? 0]})`
-                    : m.frecuencia === 'mensual'
-                      ? `Mensual (día ${m.diaMes})`
-                      : `${m.cantidadMensual}× por mes`}
-                  {m.categoria ? ` · ${m.categoria}` : ''}
-                </p>
+      <ActiveInactiveList
+        items={maestro}
+        isActive={(m) => m.activo}
+        getKey={(m) => m.id}
+        emptyAllLabel="Sin reglas de Fijos y Servicios cargadas."
+        emptyActiveLabel="No hay reglas activas."
+        inactiveHint="No generan pendientes"
+        renderRow={(m, active) => (
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <span
+                  className={`text-sm font-semibold ${
+                    active ? 'text-zinc-100' : 'text-zinc-300'
+                  }`}
+                >
+                  {m.nombre}
+                </span>
+                <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-[11px] text-zinc-300">
+                  {formatTipoGasto(m.tipo)}
+                </span>
               </div>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => void toggleActivo(m)}
-                  className="min-h-11 rounded-lg border border-zinc-800 px-3 py-1 text-xs text-zinc-300 hover:bg-zinc-900 sm:min-h-8 sm:px-2.5"
-                >
-                  {m.activo ? 'Pausar' : 'Activar'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditError(null);
-                    setEditing(m);
-                    setEditForm({
-                      nombre: m.nombre,
-                      monto: centavosAInput(m.montoCentavos),
-                      categoria: m.categoria,
-                      tipo: m.tipo,
-                      frecuencia: m.frecuencia,
-                      diaSemana: m.diaSemana !== null ? String(m.diaSemana) : '5',
-                      diaMes: m.diaMes !== null ? String(m.diaMes) : '10',
-                      cantidad: m.cantidadMensual !== null ? String(m.cantidadMensual) : '2',
-                    });
-                  }}
-                  className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 sm:min-h-8 sm:min-w-8"
-                  title="Editar"
-                  aria-label={`Editar ${m.nombre}`}
-                >
-                  <Pencil className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onAskDelete({
-                      title: 'Eliminar regla',
-                      description: `¿Seguro que querés eliminar "${m.nombre}" de tus reglas de Fijos y Servicios? Los gastos ya generados no se borrarán.`,
-                      onConfirm: async () => {
-                        const res = await client.api.config.maestro[':id'].$delete({
-                          param: { id: String(m.id) },
-                        });
-                        await readJsonOrThrow(res);
-                        await onReload();
-                      },
-                    })
-                  }
-                  className="ml-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-zinc-400 hover:bg-red-500/15 hover:text-red-400 sm:min-h-8 sm:min-w-8"
-                  title="Eliminar"
-                  aria-label={`Eliminar ${m.nombre}`}
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
+              <p className="text-xs text-zinc-400 tabular-nums">
+                {formatArs(m.montoCentavos)} ·{' '}
+                {m.frecuencia === 'semanal'
+                  ? `Semanal (${DIAS_SEMANA_ES[m.diaSemana ?? 0]})`
+                  : m.frecuencia === 'mensual'
+                    ? `Mensual (día ${m.diaMes})`
+                    : `${m.cantidadMensual}× por mes`}
+                {m.categoria ? ` · ${m.categoria}` : ''}
+              </p>
             </div>
-          ))
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={togglingId === m.id}
+                onClick={() => void toggleActivo(m)}
+                aria-label={`${active ? 'Desactivar' : 'Reactivar'} ${m.nombre}`}
+                className={`min-h-11 rounded-lg border px-3 py-1 text-xs font-medium transition disabled:opacity-50 sm:min-h-8 sm:px-2.5 ${
+                  active
+                    ? 'border-zinc-800 text-zinc-300 hover:border-zinc-700 hover:bg-zinc-900 hover:text-zinc-100'
+                    : 'btn-accent-soft'
+                }`}
+              >
+                {active ? 'Desactivar' : 'Reactivar'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditError(null);
+                  setEditing(m);
+                  setEditForm({
+                    nombre: m.nombre,
+                    monto: centavosAInput(m.montoCentavos),
+                    categoria: m.categoria,
+                    tipo: m.tipo,
+                    frecuencia: m.frecuencia,
+                    diaSemana: m.diaSemana !== null ? String(m.diaSemana) : '5',
+                    diaMes: m.diaMes !== null ? String(m.diaMes) : '10',
+                    cantidad: m.cantidadMensual !== null ? String(m.cantidadMensual) : '2',
+                  });
+                }}
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 sm:min-h-8 sm:min-w-8"
+                title="Editar"
+                aria-label={`Editar ${m.nombre}`}
+              >
+                <Pencil className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onAskDelete({
+                    title: 'Eliminar regla',
+                    description: `¿Seguro que querés eliminar "${m.nombre}" de tus reglas de Fijos y Servicios? Los gastos ya generados no se borrarán.`,
+                    onConfirm: async () => {
+                      const res = await client.api.config.maestro[':id'].$delete({
+                        param: { id: String(m.id) },
+                      });
+                      await readJsonOrThrow(res);
+                      await onReload();
+                    },
+                  })
+                }
+                className="ml-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-zinc-400 hover:bg-red-500/15 hover:text-red-400 sm:min-h-8 sm:min-w-8"
+                title="Eliminar"
+                aria-label={`Eliminar ${m.nombre}`}
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
         )}
-      </div>
+      />
 
       {periodoActual && hayActivas && (
         <div className="flex flex-col items-end gap-1.5 pt-2">

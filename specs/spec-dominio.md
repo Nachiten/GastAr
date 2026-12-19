@@ -12,7 +12,10 @@ code:
   - src/client/movimientos.ts
   - src/client/pages/Pendientes.tsx
   - src/client/pages/Config.tsx
+  - src/client/pages/config/ActiveInactiveList.tsx
   - src/client/pages/config/MaestroTab.tsx
+  - src/client/pages/config/SuscripcionesTab.tsx
+  - src/client/pages/config/TarjetasTab.tsx
   - src/client/pages/config/FormasPagoTab.tsx
   - src/client/pages/config/PeriodoExportTab.tsx
   - src/client/pages/config/TemplatesTab.tsx
@@ -84,6 +87,7 @@ Todo movimiento vive en la misma tabla filtrado por `user_email` y `periodo` (`Y
 - **Modales seguros ante selección de texto (`useModalA11y`):** Todos los modales cierran al hacer clic en el backdrop únicamente si el gesto comenzó y terminó sobre el backdrop (`backdropProps`), evitando cierres accidentales al arrastrar texto hacia afuera.
 - **Configuración (`Config`):**
   - Tabs ordenadas por frecuencia de uso: `Fijos y Servicios` (default), `Suscripciones`, `Carga rápida`, `Categorías`, `Formas de pago`, `Tarjetas`, `Períodos y Export`.
+  - En **`Fijos y Servicios`**, **`Suscripciones`** y **`Tarjetas`**, todos los ítems se pueden **Desactivar / Reactivar** en 1 clic sin borrarlos, separados en dos listados diferenciados: **Activas** arriba e **Inactivas** abajo (con contador y nota de efecto: no generan pendientes, no aparecen en el dashboard u ocultas al cargar gastos nuevos).
   - Todas las ediciones de entidades en `Config` abren un **`EditModal`** dedicado (en lugar de formularios inline).
   - **`Períodos y Export`:** Lista todos los períodos agrupados por año (más recientes primero), permite editar/cerrar/borrar períodos y exportar backup completo `.json` o tabla de gastos `.csv` (con protección contra CSV injection y filtro opcional por período).
 - **Control manual total + confirmación obligatoria al borrar:** Cualquier entidad (gastos `pendiente` o `ejecutado`, consumos de tarjeta, tarjetas, categorías, formas de pago, templates, saldos reales, períodos, maestro de fijos/servicios y suscripciones) siempre se puede crear, editar y borrar manualmente. Toda acción de borrado exige **confirmación explícita** previa (`ConfirmDialog`).
@@ -100,7 +104,7 @@ Todo movimiento vive en la misma tabla filtrado por `user_email` y `periodo` (`Y
   - Omite ocurrencias con fecha ya pasada (`dia < hoyArgentina()`); las de `cantidad_fija` (`dia === null`) siempre se incluyen si la regla no existía en el período.
 
 ### 5. Suscripciones (Solo Widget Informativo)
-- Campos: `nombre`, `monto`, `moneda` (`ARS | USD`), `estado` (`activa | cancelada`), `frecuencia` (`mensual | anual`), `dia_renovacion`, `mes_renovacion` (obligatorio para anuales).
+- Campos: `nombre`, `monto`, `moneda` (`ARS | USD`), `estado` (`activa | cancelada`, mostrado en UI como `Activa` / `Inactiva` con toggle `Desactivar` / `Reactivar` en 1 clic), `frecuencia` (`mensual | anual`), `dia_renovacion`, `mes_renovacion` (obligatorio para anuales).
 - **Regla v2:** **NO generan filas en `Pendientes`** (para evitar doble conteo con la tarjeta de crédito).
 - Se muestran como **panel informativo en el dashboard** filtrando las `activa` que renuevan en el mes (`mensual` o `anual` con `mes_renovacion === mes`), ordenadas por día de renovación, con subtotales en `ARS` y `USD`.
 
@@ -159,7 +163,10 @@ Al crear el período `YYYY-MM` siguiente (`NewMonthModal` + `GET /api/periodos/:
 | `src/client/movimientos.ts` | Lógica pura de filtrado, metadatos de los 8 bloques, default de bloques con movimientos y construcción de vistas `Por bloques` y `Comparar Qs`. |
 | `src/client/pages/Pendientes.tsx` | Lista de pendientes (incluyendo USD), pago en 1 clic, pago en lote de tarjetas y edición/borrado. |
 | `src/client/pages/Config.tsx` | Contenedor de tabs de configuración ordenadas por uso y `ConfirmDialog` compartido. |
-| `src/client/pages/config/MaestroTab.tsx` | ABM de reglas recurrentes y modal de preview/confirmación para generar pendientes en el período actual. |
+| `src/client/pages/config/ActiveInactiveList.tsx` | Listado compartido en dos secciones (**Activas** arriba / **Inactivas** abajo) usado por `Fijos y Servicios`, `Suscripciones` y `Tarjetas`. |
+| `src/client/pages/config/MaestroTab.tsx` | ABM de reglas recurrentes (con `Desactivar`/`Reactivar`) y modal de preview/confirmación para generar pendientes en el período actual. |
+| `src/client/pages/config/SuscripcionesTab.tsx` | ABM de suscripciones informativas con toggle `Desactivar`/`Reactivar` en 1 clic. |
+| `src/client/pages/config/TarjetasTab.tsx` | ABM de tarjetas propias y de terceros con `Desactivar`/`Reactivar` y soft-delete histórico. |
 | `src/client/pages/config/FormasPagoTab.tsx` | ABM de formas de pago / cuentas compartidas entre gastos, templates, pendientes y conciliación de saldos. |
 | `src/client/pages/config/PeriodoExportTab.tsx` | Listado de períodos agrupados por año, edición/borrado y exportación `.json`/`.csv`. |
 | `src/client/pages/config/TemplatesTab.tsx` | ABM de chips/templates de carga rápida. |

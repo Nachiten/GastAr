@@ -3,6 +3,7 @@ import { Pencil, Plus, Trash2 } from 'lucide-react';
 import type { TarjetaInput } from '../../../domain/presupuesto';
 import { client, readJsonOrThrow } from '../../api';
 import { EditModal } from '../../components/EditModal';
+import { ActiveInactiveList } from './ActiveInactiveList';
 
 interface TarjetasTabProps {
   tarjetas: TarjetaInput[];
@@ -32,6 +33,7 @@ export function TarjetasTab({
   const [eNombre, setENombre] = useState('');
   const [eEsTercero, setEEsTercero] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
+  const [togglingId, setTogglingId] = useState<number | null>(null);
 
   async function createTarjeta(e: React.FormEvent) {
     e.preventDefault();
@@ -81,16 +83,21 @@ export function TarjetasTab({
 
   async function toggleActiva(t: TarjetaInput) {
     onError(null);
+    setTogglingId(t.id);
     try {
+      const nextActiva = !t.activa;
       const res = await client.api.config.tarjetas[':id'].$patch({
         param: { id: String(t.id) },
-        json: { activa: !t.activa },
+        json: { activa: nextActiva },
       });
       await readJsonOrThrow(res);
       await onReload();
       onRefreshDashboard();
+      onNotice(nextActiva ? `"${t.nombre}" reactivada` : `"${t.nombre}" desactivada`);
     } catch (err) {
       onError(err instanceof Error ? err.message : 'No se pudo actualizar la tarjeta');
+    } finally {
+      setTogglingId(null);
     }
   }
 
@@ -138,90 +145,88 @@ export function TarjetasTab({
         </div>
       </form>
 
-      <div className="app-surface divide-y divide-zinc-800/70 rounded-2xl border">
-        {tarjetas.length === 0 ? (
-          <p className="p-6 text-center text-xs text-zinc-400">
-            Todavía no cargaste tarjetas.
-          </p>
-        ) : (
-          tarjetas.map((t) => (
-            <div
-              key={t.id}
-              className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"
-            >
-              <div className="flex items-center gap-2.5">
-                <span
-                  className={`text-sm font-semibold ${
-                    t.activa ? 'text-zinc-100' : 'text-zinc-400 line-through'
-                  }`}
-                >
-                  {t.nombre}
+      <ActiveInactiveList
+        items={tarjetas}
+        isActive={(t) => t.activa}
+        getKey={(t) => t.id}
+        emptyAllLabel="Todavía no cargaste tarjetas."
+        emptyActiveLabel="No hay tarjetas activas."
+        inactiveHint="Ocultas al cargar gastos nuevos"
+        renderRow={(t, active) => (
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+            <div className="flex items-center gap-2.5">
+              <span
+                className={`text-sm font-semibold ${
+                  active ? 'text-zinc-100' : 'text-zinc-300'
+                }`}
+              >
+                {t.nombre}
+              </span>
+              {t.esTercero && (
+                <span className="badge-accent rounded-full px-2 py-0.5 text-[11px] font-medium">
+                  Tercero
                 </span>
-                {t.esTercero && (
-                  <span className="badge-accent rounded-full px-2 py-0.5 text-[11px] font-medium">
-                    Tercero
-                  </span>
-                )}
-                {!t.activa && (
-                  <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-[11px] text-zinc-400">
-                    Inactiva
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => void toggleActiva(t)}
-                  className="min-h-11 rounded-lg border border-zinc-800 px-3 py-1 text-xs text-zinc-300 hover:bg-zinc-900 sm:min-h-8 sm:px-2.5"
-                >
-                  {t.activa ? 'Desactivar' : 'Activar'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditError(null);
-                    setEditing(t);
-                    setENombre(t.nombre);
-                    setEEsTercero(t.esTercero);
-                  }}
-                  className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 sm:min-h-8 sm:min-w-8"
-                  title="Editar"
-                  aria-label={`Editar ${t.nombre}`}
-                >
-                  <Pencil className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onAskDelete({
-                      title: 'Eliminar tarjeta',
-                      description: `¿Seguro que querés eliminar "${t.nombre}"? Si ya tiene gastos históricos, se desactivará automáticamente para preservar el historial.`,
-                      onConfirm: async () => {
-                        const res = await client.api.config.tarjetas[':id'].$delete({
-                          param: { id: String(t.id) },
-                        });
-                        const data = await readJsonOrThrow<{ softDeleted: boolean }>(res);
-                        await onReload();
-                        onRefreshDashboard();
-                        onNotice(
-                          data.softDeleted
-                            ? 'Tarjeta desactivada (conserva historial)'
-                            : 'Tarjeta eliminada',
-                        );
-                      },
-                    })
-                  }
-                  className="ml-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-zinc-400 hover:bg-red-500/15 hover:text-red-400 sm:min-h-8 sm:min-w-8"
-                  title="Eliminar"
-                  aria-label={`Eliminar ${t.nombre}`}
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
+              )}
             </div>
-          ))
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={togglingId === t.id}
+                onClick={() => void toggleActiva(t)}
+                aria-label={`${active ? 'Desactivar' : 'Reactivar'} ${t.nombre}`}
+                className={`min-h-11 rounded-lg border px-3 py-1 text-xs font-medium transition disabled:opacity-50 sm:min-h-8 sm:px-2.5 ${
+                  active
+                    ? 'border-zinc-800 text-zinc-300 hover:border-zinc-700 hover:bg-zinc-900 hover:text-zinc-100'
+                    : 'btn-accent-soft'
+                }`}
+              >
+                {active ? 'Desactivar' : 'Reactivar'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditError(null);
+                  setEditing(t);
+                  setENombre(t.nombre);
+                  setEEsTercero(t.esTercero);
+                }}
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 sm:min-h-8 sm:min-w-8"
+                title="Editar"
+                aria-label={`Editar ${t.nombre}`}
+              >
+                <Pencil className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onAskDelete({
+                    title: 'Eliminar tarjeta',
+                    description: `¿Seguro que querés eliminar "${t.nombre}"? Si ya tiene gastos históricos, se desactivará automáticamente para preservar el historial.`,
+                    onConfirm: async () => {
+                      const res = await client.api.config.tarjetas[':id'].$delete({
+                        param: { id: String(t.id) },
+                      });
+                      const data = await readJsonOrThrow<{ softDeleted: boolean }>(res);
+                      await onReload();
+                      onRefreshDashboard();
+                      onNotice(
+                        data.softDeleted
+                          ? 'Tarjeta desactivada (conserva historial)'
+                          : 'Tarjeta eliminada',
+                      );
+                    },
+                  })
+                }
+                className="ml-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-zinc-400 hover:bg-red-500/15 hover:text-red-400 sm:min-h-8 sm:min-w-8"
+                title="Eliminar"
+                aria-label={`Eliminar ${t.nombre}`}
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
         )}
-      </div>
+      />
 
       <EditModal
         open={Boolean(editing)}
